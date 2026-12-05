@@ -1,0 +1,168 @@
+#pragma once
+
+// Defined before including GLEW to suppress deprecation messages on macOS
+#ifdef __APPLE__
+#define GL_SILENCE_DEPRECATION
+#endif
+#include <GL/glew.h>
+#include <glm/glm.hpp>
+
+#include <unordered_map>
+#include <QElapsedTimer>
+#include <QOpenGLWidget>
+#include <QTime>
+#include <QTimer>
+#include <unordered_map>
+#include "utils/sceneparser.h"
+#include "utils/scenedata.h"
+#include <map>
+#include <tuple>
+#include <limits>
+
+class Realtime : public QOpenGLWidget
+{
+public:
+    Realtime(QWidget *parent = nullptr);
+    void finish();                                      // Called on program exit
+    void sceneChanged();
+    void settingsChanged();
+    void saveViewportImage(std::string filePath);
+    void loadTreeDemo();
+
+public slots:
+    void tick(QTimerEvent* event);                      // Called once per tick of m_timer
+
+protected:
+    void initializeGL() override;                       // Called once at the start of the program
+    void paintGL() override;                            // Called whenever the OpenGL context changes or by an update() request
+    void resizeGL(int width, int height) override;      // Called when window size changes
+
+private:
+
+    // scene data
+    GLuint m_shader = 0;
+    RenderData m_renderData{};
+    bool m_sceneLoaded = false;
+    bool m_forestDemo = false;
+
+
+    // mesh storage
+    struct Mesh {
+        GLuint vao = 0;
+        GLuint vbo = 0;
+        GLuint instanceVbo = 0;
+        GLsizei vertexCount = 0;
+    };
+
+    // Mesh cache: primitive type and tessellation parameters
+    using MeshKey = std::tuple<int, int, int>;
+    std::map<MeshKey, Mesh> m_meshes;
+
+    bool m_geometryDirty = true;
+    void createMesh(PrimitiveType type, int p1, int p2);
+    void createAllMeshes();
+    void deleteMeshes();
+    void drawMesh(PrimitiveType type, const glm::mat4 &model);
+
+    // level of detail
+    bool m_previousLODEnabled = false;
+    bool m_previousDistanceLODEnabled = false;
+    size_t m_frameTriangles = 0;
+    size_t m_lastReportedTriangles = std::numeric_limits<size_t>::max();
+    int getLODParameter1() const;
+    int getLODParameter2() const;
+    float getDistanceLODFactor(const glm::mat4 &model) const;
+    std::pair<int, int> getMeshParameters(const glm::mat4 &model) const;
+
+    // forest instansing
+    bool m_useInstancing = true;
+    std::vector<glm::mat4> m_branchModels;
+    std::vector<glm::mat4> m_leafModels;
+    SceneMaterial m_branchMaterial{};
+    SceneMaterial m_leafMaterial{};
+
+    void drawInstancedMesh(PrimitiveType type, const std::vector<glm::mat4> &models);
+
+    // color textures
+    GLuint m_grassTexture=0;
+    GLuint m_rockTexture=0;
+    GLuint m_barkTexture=0;
+    GLuint m_mudTexture=0;
+
+    GLuint loadTexture(const QString &path);
+    void setColorMap(PrimitiveType type);
+
+    // normal maps
+    GLuint m_barkNormalMap = 0;
+    GLuint m_groundNormalMap = 0;
+
+    bool m_useNormalMapping = true;
+    GLuint createNormalMap(bool bark);
+
+    // dynamic sun
+    float m_timeOfDay = 10.f;
+    bool m_sunAnimating = false;
+
+    glm::vec3 m_sunDirection{0.f, 1.f, 0.f};
+    float m_sunIntensity = 1.f;
+    glm::vec3 m_sunColor{1.f};
+
+    void updateSun();
+
+    // sky rendering
+
+    glm::vec3 m_skyColor{0.55f, 0.72f, 0.85f};
+    GLuint m_skyShader = 0;
+    GLuint m_skyVao = 0;
+    GLuint m_skyVbo = 0;
+
+    void drawSky();
+
+    // animated clouds
+
+    GLuint m_cloudTexture = 0;
+
+    float m_cloudTime = 0.f;
+    float m_cloudSpeed = 0.025f;
+    bool m_cloudAnimating = true;
+
+    GLuint createCloudTexture();
+
+
+    // camera
+
+    SceneCameraData m_cameraData{};
+    glm::mat4 m_view{1.f};
+    glm::mat4 m_projection{1.f};
+
+    void updateViewMatrix();
+    void updateProjectionMatrix();
+    void rotateCamera(float deltaX, float deltaY);
+
+
+    // keyboard
+    bool m_mouseDown = false;
+    glm::vec2 m_prev_mouse_pos;
+    std::unordered_map<Qt::Key, bool> m_keyMap;
+
+    void focusOutEvent(QFocusEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void keyReleaseEvent(QKeyEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+
+    // animation timing
+    int m_timer;
+
+    QElapsedTimer m_elapsedTimer;
+    void timerEvent(QTimerEvent *event) override;
+
+    // performance stats
+    QElapsedTimer m_statsTimer;
+    int m_statsFrames = 0;
+    double m_statsDrawMs = 0.0;
+
+    // display scaling
+    double m_devicePixelRatio;
+};
