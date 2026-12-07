@@ -1,5 +1,4 @@
 #include "environment/lsystem.h"
-
 #include <glm/gtc/matrix_transform.hpp>
 #include <cmath>
 #include <stdexcept>

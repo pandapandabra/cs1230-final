@@ -672,6 +672,7 @@ void Realtime::loadTreeDemo() {
 
             environment::LSystemConfig config;
             config.iterations = 3;
+            //config.angleDegrees = 32.f;
             config.angleDegrees = angleDist(rng);
             environment::TreeGeometry tree = environment::generateTree(config);
 
@@ -689,6 +690,7 @@ void Realtime::loadTreeDemo() {
             }
         }
     }
+
 
     // Ground
     glm::mat4 ground = glm::translate(glm::mat4(1.f), glm::vec3(0.f, -0.1f, 0.f));
@@ -769,7 +771,6 @@ void Realtime::settingsChanged() {
     if (m_sceneLoaded) updateProjectionMatrix();
     update();
 }
-
 
 //-----------------Sun and sky------------------------------
 void Realtime::updateSun() {
@@ -1130,7 +1131,7 @@ void Realtime::timerEvent(QTimerEvent *event) {
     }
 
     if (m_forestDemo && m_sunAnimating) {
-        m_timeOfDay = std::fmod(m_timeOfDay + deltaTime * 0.25f, 24.f);
+        m_timeOfDay = std::fmod(m_timeOfDay + deltaTime * 2.f, 24.f);
         updateSun();
     }
 
