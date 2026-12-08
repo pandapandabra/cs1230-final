@@ -31,6 +31,7 @@ private:
     void connectUploadFile();
     void connectSaveImage();
     void connectExtraCredit();
+    void connectEnableShadow();
 
     Realtime *realtime;
     AspectRatioWidget *aspectRatioWidget;
@@ -56,6 +57,9 @@ private:
     QCheckBox *ec3;
     QCheckBox *ec4;
 
+    // shadow
+    QCheckBox *enableShadowBox;
+
 private slots:
     // From old Project 6
     // void onPerPixelFilter();
@@ -75,4 +79,7 @@ private slots:
     void onExtraCredit2();
     void onExtraCredit3();
     void onExtraCredit4();
+
+    // shadow
+    void onEnableShadowChanged();
 };

@@ -19,6 +19,8 @@
 #include <tuple>
 #include <limits>
 
+#include "shadow/shadowdata.h"
+
 class Realtime : public QOpenGLWidget
 {
 public:
@@ -165,4 +167,19 @@ private:
 
     // display scaling
     double m_devicePixelRatio;
+
+    /* -----------Shadow------------- */
+    void makeShadowFBO();
+    void renderShadowMaps();
+    void renderGeometries(GLuint shader);
+    void setShadowUniforms(GLuint shader) const;
+
+    // shadow shader
+    GLuint m_shadow_2D_shader;
+    GLuint m_shadow_cube_shader;
+    // shadow fbo for shadow mapping
+    GLuint m_shadow_fbo;
+    int m_shadow_layer_count = 0;
+    GLuint m_shadow_texture_array;
+    std::vector<ShadowData> m_shadow_data;
 };

@@ -47,7 +47,8 @@ void MainWindow::initialize() {
     near_label->setText("Near Plane:");
     QLabel *far_label = new QLabel(); // Far plane label
     far_label->setText("Far Plane:");
-
+    QLabel *feature_label = new QLabel();
+    feature_label->setText("Feature:");
 
     // From old Project 6
     // // Create checkbox for per-pixel filter
@@ -163,6 +164,11 @@ void MainWindow::initialize() {
     ec4->setText(QStringLiteral("Extra Credit 4"));
     ec4->setChecked(false);
 
+    // Shadow
+    enableShadowBox = new QCheckBox();
+    enableShadowBox->setText(QStringLiteral("Enable Shadows"));
+    enableShadowBox->setChecked(true);
+
     vLayout->addWidget(uploadFile);
     vLayout->addWidget(saveImage);
     vLayout->addWidget(tesselation_label);
@@ -187,6 +193,10 @@ void MainWindow::initialize() {
     vLayout->addWidget(ec2);
     vLayout->addWidget(ec3);
     vLayout->addWidget(ec4);
+
+    // Shadow
+    vLayout->addWidget(feature_label);
+    vLayout->addWidget(enableShadowBox);
 
     connectUIElements();
 
@@ -217,6 +227,7 @@ void MainWindow::connectUIElements() {
     connectNear();
     connectFar();
     connectExtraCredit();
+    connectEnableShadow();
 }
 
 
@@ -265,6 +276,10 @@ void MainWindow::connectExtraCredit() {
     connect(ec2, &QCheckBox::clicked, this, &MainWindow::onExtraCredit2);
     connect(ec3, &QCheckBox::clicked, this, &MainWindow::onExtraCredit3);
     connect(ec4, &QCheckBox::clicked, this, &MainWindow::onExtraCredit4);
+}
+
+void MainWindow::connectEnableShadow() {
+    connect(enableShadowBox, &QCheckBox::clicked, this, &MainWindow::onEnableShadowChanged);
 }
 
 // From old Project 6
@@ -382,4 +397,8 @@ void MainWindow::onExtraCredit3() {
 void MainWindow::onExtraCredit4() {
     settings.extraCredit4 = !settings.extraCredit4;
     realtime->settingsChanged();
+}
+
+void MainWindow::onEnableShadowChanged() {
+    settings.enableShadows = !settings.enableShadows;
 }

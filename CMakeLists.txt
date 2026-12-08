@@ -47,6 +47,8 @@ add_executable(${PROJECT_NAME}
     src/utils/shaderloader.h
     src/utils/aspectratiowidget/aspectratiowidget.hpp
 
+        src/shadow/shadowdata.cpp
+        src/shadow/shadowdata.h
 )
 
 add_executable(lsystem_test
@@ -88,6 +90,10 @@ qt6_add_resources(${PROJECT_NAME} "Resources"
         resources/shaders/default.vert
         resources/shaders/sky.frag
         resources/shaders/sky.vert
+        resources/shaders/shadow_2D.frag
+        resources/shaders/shadow_2D.vert
+        resources/shaders/shadow_cube.frag
+        resources/shaders/shadow_cube.vert
 )
 
 file(GLOB_RECURSE TEXTURE_FILES CONFIGURE_DEPENDS
