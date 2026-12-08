@@ -71,6 +71,138 @@ vec3 getSurfaceNormal() {
     return normalize(TBN * mappedNormal);
 }
 
+//--------------Shadow---------------
+// declare 2D shadow map data
+const int MAX_LIGHTS = 8;
+vec3 N = normalize(vNormal);
+uniform sampler2DArray shadowMaps;
+uniform int shadowBaseLayers[MAX_LIGHTS]; // layer mapping
+
+// directional / spot light shadow data
+uniform mat4 lightSpaceMatrices[MAX_LIGHTS];
+
+// point light shadow data
+uniform vec3 lightPos[MAX_LIGHTS];
+uniform float farPlane[MAX_LIGHTS];
+
+float getShadow2D(int index, float NL) {
+    // perform perspective divide
+    vec4 fragPosLightSpace = lightSpaceMatrices[index] * vec4(vWorldPos, 1.0);
+    vec3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
+    projCoords = projCoords * 0.5 + 0.5;
+
+    // do not calculate shadow for far surface
+    if (projCoords.z > 1.0) {
+        return 0.0;
+    }
+
+    // calculate bias
+    float bias = max(0.05 * (1.0 - NL), 0.005);
+
+    // PCF
+    float currentDepth = projCoords.z;
+    float shadow = 0.0;
+    vec2 texelSize = 1.0 / vec2(textureSize(shadowMaps, 0).xy);
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            vec2 uv = projCoords.xy + vec2(x, y) * texelSize;
+            float pcfDepth = texture(shadowMaps, vec3(uv, float(shadowBaseLayers[index]))).r;
+            shadow += currentDepth - bias > pcfDepth ? 1.0 : 0.0;
+        }
+    }
+    shadow /= 9.0;
+    return shadow;
+}
+
+vec3 cubeDirectionToUV(vec3 dir){
+    vec3 absDir = abs(dir);
+
+    float majorAxis;
+    vec2 uv;
+    int face;
+    if (absDir.x >= absDir.y && absDir.x >= absDir.z) {
+        majorAxis = absDir.x;
+        if (dir.x > 0.0) {
+            face = 0; // +X
+            uv = vec2(-dir.z, -dir.y);
+        } else {
+            face = 1; // -X
+            uv = vec2(dir.z, -dir.y);
+        }
+    } else if (absDir.y >= absDir.z) {
+        majorAxis = absDir.y;
+        if (dir.y > 0.0) {
+            face = 2; // +Y
+            uv = vec2(dir.x, dir.z);
+        } else {
+            face = 3; // -Y
+            uv = vec2(dir.x, -dir.z);
+        }
+    } else {
+        majorAxis = absDir.z;
+        if (dir.z > 0.0) {
+            face = 4; // +Z
+            uv = vec2(dir.x, -dir.y);
+        } else {
+            face = 5; // -Z
+            uv = vec2(-dir.x, -dir.y);
+        }
+    }
+
+    // Convert to [0, 1]
+    uv = uv / majorAxis;
+    uv = uv * 0.5 + 0.5;
+
+    return vec3(uv, float(face));
+}
+
+float samplePointShadowMap(vec3 direction, int baseLayer) {
+    // inside of light
+    if (dot(direction, direction) < 1e-12) {
+        return 1.0;
+    }
+
+    // get coordinate and layer
+    vec3 coords = cubeDirectionToUV(direction);
+    int face = int(coords.z);
+    int layer = baseLayer + face;
+
+    return texture(shadowMaps, vec3(coords.xy, float(layer))).r;
+}
+
+vec3 sampleOffsetDirections[20] = vec3[]
+(
+   vec3( 1,  1,  1), vec3( 1, -1,  1), vec3(-1, -1,  1), vec3(-1,  1,  1),
+   vec3( 1,  1, -1), vec3( 1, -1, -1), vec3(-1, -1, -1), vec3(-1,  1, -1),
+   vec3( 1,  1,  0), vec3( 1, -1,  0), vec3(-1, -1,  0), vec3(-1,  1,  0),
+   vec3( 1,  0,  1), vec3(-1,  0,  1), vec3( 1,  0, -1), vec3(-1,  0, -1),
+   vec3( 0,  1,  1), vec3( 0, -1,  1), vec3( 0, -1, -1), vec3( 0,  1, -1)
+);
+
+float getShadowCube(int index) {
+    // get current depth
+    vec3 fragToLight = vWorldPos - lightPos[index];
+    float currentDepth = length(fragToLight);
+
+    // outside light radius
+    if (currentDepth >= farPlane[index]) return 0.0;
+
+    // PCF
+    float shadow = 0.0;
+    float bias = 0.05;
+    float diskRadius = 0.01;
+    for (int j = 0; j < 20; ++j) {
+        vec3 sampleDirection = fragToLight + sampleOffsetDirections[j] * diskRadius;
+        // get closest depth
+        float closestDepth = samplePointShadowMap(sampleDirection, shadowBaseLayers[index]);
+        closestDepth *= farPlane[index];
+        // get shadow value with bias
+        shadow += currentDepth - bias > closestDepth ? 1.0 : 0.0;
+    }
+    shadow /= 20.0;
+    return shadow;
+}
+
 void main() {
     vec3 N= getSurfaceNormal();
     vec3 V=normalize(uCameraPos-vWorldPos);
@@ -139,7 +271,20 @@ void main() {
 
         vec3 contribution=uKd*diffuseColor*diffuse+uKs*uSpecular*specular;
 
-        color += attenuation * light.color * contribution;
+        vec3 lightVal = attenuation * light.color * contribution;
+
+        // add shadow to result
+        float shadow = 0.0;
+        float NL = clamp(dot(L, N), 0.0, 1.0);
+        if (shadowBaseLayers[i] != -1) {
+            if (uLights[i].type == 0) {
+                shadow = getShadowCube(i);
+            } else {
+                shadow = getShadow2D(i, NL);
+            }
+        }
+
+        color += (1 - shadow) * lightVal;
     }
 
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
