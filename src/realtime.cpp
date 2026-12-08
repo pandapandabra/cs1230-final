@@ -23,6 +23,8 @@
 #include <QImage>
 #include <QDebug>
 
+constexpr int MAX_LIGHTS = 8;
+
 namespace {
 glm::vec3 rotateVector(glm::vec3 v, glm::vec3 axis, float angle) {
     axis = glm::normalize(axis);
@@ -131,6 +133,11 @@ void Realtime::initializeGL() {
     m_mudTexture=loadTexture(":/resources/textures/mud_color.png");
     m_cloudTexture = createCloudTexture();
     createAllMeshes();
+
+    // create shadow shader and FBO
+    m_shadow_2D_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_2D.vert", ":/resources/shaders/shadow_2D.frag");
+    m_shadow_cube_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_cube.vert", ":/resources/shaders/shadow_cube.frag");
+    makeShadowFBO();
 }
 
 void Realtime::finish() {
@@ -158,6 +165,13 @@ void Realtime::finish() {
         glDeleteProgram(m_shader);
         m_shader = 0;
     }
+
+    // delete shadow shader, relate FBO and textures
+    glDeleteProgram(m_shadow_2D_shader);
+    glDeleteProgram(m_shadow_cube_shader);
+    glDeleteTextures(1, &m_shadow_texture_array);
+    glDeleteFramebuffers(1, &m_shadow_fbo);
+
     this->doneCurrent();
 }
 
@@ -183,6 +197,8 @@ void Realtime::paintGL() {
         glClearColor(0.55f, 0.72f, 0.85f, 1.f);
     }
 
+    // shadow pass
+    renderShadowMaps();
 
     // clear before drawing the sky
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -228,6 +244,9 @@ void Realtime::paintGL() {
         glUniform1f(loc(prefix + "angle"), light.angle);
         glUniform1f(loc(prefix + "penumbra"), light.penumbra);
     }
+
+    // pass shadow maps to shader
+    setShadowUniforms(m_shader);
 
     if (!m_statsTimer.isValid()) {
         m_statsTimer.start();
@@ -751,6 +770,10 @@ void Realtime::sceneChanged() {
     m_cameraData = m_renderData.cameraData;
     updateViewMatrix();
     updateProjectionMatrix();
+
+    // create new shadow FBO
+    makeShadowFBO();
+
     update();
 }
 
@@ -906,6 +929,195 @@ void Realtime::drawSky() {
     glEnable(GL_CULL_FACE);
 }
 
+//---------------Shadow------------------
+
+void Realtime::makeShadowFBO() {
+    constexpr float borderColor[] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+    // delete old shadow fbo and texture
+    glDeleteTextures(1, &m_shadow_texture_array);
+    m_shadow_data.clear();
+    glDeleteFramebuffers(1, &m_shadow_fbo);
+
+    // count number of layer for lights' shadow, 6 for point light, otherwise 1 layer
+    const int lightNum = std::min(MAX_LIGHTS, static_cast<int>(m_renderData.lights.size()));
+    m_shadow_layer_count = 0;
+    for (int i = 0; i < lightNum; ++i) {
+        const auto& lightData = m_renderData.lights[i];
+        // get new shadow data
+        auto shadowData = createShadowData(lightData, m_shadow_layer_count);
+        m_shadow_data.push_back(shadowData);
+        // advance layer count
+        m_shadow_layer_count += lightData.type == LightType::LIGHT_POINT ? 6 : 1;
+    }
+
+    // generate and bind sampler 2D textures
+    glGenTextures(1, &m_shadow_texture_array);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadow_texture_array);
+    glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_DEPTH_COMPONENT24, SHADOW_WIDTH, SHADOW_HEIGHT, m_shadow_layer_count, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_BORDER);
+    glTexParameterfv(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BORDER_COLOR, borderColor);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+
+    // generate and bind shadow FBO
+    glGenFramebuffers(1, &m_shadow_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_shadow_fbo);
+
+    // Disable color output
+    glDrawBuffer(GL_NONE);
+    glReadBuffer(GL_NONE);
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Realtime::renderShadowMaps() {
+    // bind shadow maps FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, m_shadow_fbo);
+
+    // set view port
+    glViewport(0, 0, SHADOW_WIDTH, SHADOW_HEIGHT);
+
+    // Cull front-facing triangles -> draw only back-facing triangles
+    glCullFace(GL_FRONT);
+
+    // Configure depth state
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+    glClearDepth(1.0);
+
+    // render each shadow maps
+    for (const auto&[isPointLight, baseLayer, lightSpaceMatrices, farPlaneDistance, lightPos] : m_shadow_data) {
+        if (isPointLight) {
+            // activate the point light shadow shader
+            glUseProgram(m_shadow_cube_shader);
+
+            // pass light position to shader
+            glUniform3fv(glGetUniformLocation(m_shadow_cube_shader, "lightPos"), 1, &lightPos[0]);
+
+            // pass far plane to shader
+            glUniform1f(glGetUniformLocation(m_shadow_cube_shader, "farPlane"), farPlaneDistance);
+
+            for (int i = 0; i < 6; ++i) {
+                // attach current face layer
+                glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, m_shadow_texture_array, 0, baseLayer+i);
+
+                // clear current shadow texture
+                glClear(GL_DEPTH_BUFFER_BIT);
+
+                // pass light space matrix to shader
+                auto lightSpaceMatrix = lightSpaceMatrices.at(i);
+                glUniformMatrix4fv(glGetUniformLocation(m_shadow_cube_shader, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
+
+                // render geometries using shadow shader
+                renderGeometries(m_shadow_cube_shader);
+            }
+        } else {
+            // activate the shadow shader
+            glUseProgram(m_shadow_2D_shader);
+
+            // attach current layer
+            glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, m_shadow_texture_array, 0, baseLayer);
+
+            // clear current shadow texture
+            glClear(GL_DEPTH_BUFFER_BIT);
+
+            // pass light space matrix to shader
+            auto lightSpaceMatrix = lightSpaceMatrices.at(0);
+            glUniformMatrix4fv(glGetUniformLocation(m_shadow_2D_shader, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
+
+            // render geometries using shadow shader
+            renderGeometries(m_shadow_2D_shader);
+        }
+    }
+
+    // deactivate the shader program by passing 0 into glUseProgram
+    glUseProgram(0);
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Realtime::renderGeometries(const GLuint shader) {
+    // get location of modelMatrix in shader
+    const GLint modelLocation = glGetUniformLocation(shader, "modelMatrix");
+    const GLint modelInverseTransposeLocation = glGetUniformLocation(shader, "modelInverseTransposeMatrix");
+
+    for (const RenderShapeData &shape : m_renderData.shapes) {
+        // prepare mash
+        auto [p1, p2] = getMeshParameters(shape.ctm);
+        MeshKey key = {static_cast<int>(shape.primitive.type), p1, p2};
+
+        if (m_meshes.find(key) == m_meshes.end()) {
+            createMesh(shape.primitive.type, p1, p2);
+        }
+
+        auto it = m_meshes.find(key);
+        if (it == m_meshes.end()) return;
+
+        const Mesh &mesh = it->second;
+
+        // bind vertex data
+        glBindVertexArray(mesh.vao);
+
+        // pass in model matrix as a uniform into the shader program
+        glUniformMatrix4fv(modelLocation, 1, GL_FALSE, &shape.ctm[0][0]);
+        glm::mat4 modelInverseTranspose = glm::transpose(glm::inverse(shape.ctm));
+        glUniformMatrix4fv(modelInverseTransposeLocation, 1, GL_FALSE, &modelInverseTranspose[0][0]);
+
+        // draw geometry
+        glDrawArrays(GL_TRIANGLES, 0, mesh.vertexCount);
+    }
+
+    // unbind vertex data
+    glBindVertexArray(0);
+}
+
+void Realtime::setShadowUniforms(const GLuint shader) const {
+    constexpr int SHADOW_2D_UNIT = 5;
+
+    // bind and pass simpler 2D textures
+    glActiveTexture(GL_TEXTURE0 + SHADOW_2D_UNIT);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadow_texture_array);
+    glUniform1i(glGetUniformLocation(shader, "shadowMaps"), SHADOW_2D_UNIT);
+
+    // get base layer mapping
+    std::array<GLint, MAX_LIGHTS> baseLayers{};
+    baseLayers.fill(-1);
+
+    // fill with exist shadow maps, and pass light space matrix
+    for (auto i = 0; i < m_shadow_data.size(); i++) {
+        const auto data = m_shadow_data[i];
+
+        // set base layer
+        baseLayers[i] = data.baseLayer;
+
+        if (data.isPointLight) {
+            // pass light pos
+            const GLint lightPosLocation = glGetUniformLocation(shader, ("lightPos[" + std::to_string(i) + "]").c_str());
+            glUniform3fv(lightPosLocation, 1, &data.lightPos[0]);
+
+            // pass far plane
+            const GLint farPlaneLocation = glGetUniformLocation(shader, ("farPlane[" + std::to_string(i) + "]").c_str());
+            glUniform1f(farPlaneLocation, data.farPlaneDistance);
+        } else {
+            // pass light space matrix
+            const GLint matrixLocation = glGetUniformLocation(shader, ("lightSpaceMatrices[" + std::to_string(i) + "]").c_str());
+            auto lightSpaceMatrix = m_shadow_data[i].lightSpaceMatrices.at(0);
+            glUniformMatrix4fv(matrixLocation, 1, GL_FALSE, &lightSpaceMatrix[0][0]);
+        }
+    }
+
+    // pass shadow base layer mapping
+    glUniform1iv(glGetUniformLocation(shader, "shadowBaseLayers[0]"), MAX_LIGHTS, baseLayers.data());
+
+    // deactivate texture
+    glActiveTexture(GL_TEXTURE0);
+}
 
 // Camera matrices
 
