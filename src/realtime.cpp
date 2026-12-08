@@ -1089,6 +1089,9 @@ void Realtime::setShadowUniforms(const GLuint shader) const {
     glBindTexture(GL_TEXTURE_2D_ARRAY, m_shadow_texture_array);
     glUniform1i(glGetUniformLocation(shader, "shadowMaps"), SHADOW_2D_UNIT);
 
+    // pass enable shadow boolean
+    glUniform1i(glGetUniformLocation(shader, "enableShadow"), settings.enableShadows);
+
     // get base layer mapping
     std::array<GLint, MAX_LIGHTS> baseLayers{};
     baseLayers.fill(-1);

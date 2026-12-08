@@ -72,9 +72,13 @@ vec3 getSurfaceNormal() {
 }
 
 //--------------Shadow---------------
-// declare 2D shadow map data
 const int MAX_LIGHTS = 8;
 vec3 N = normalize(vNormal);
+
+// declare enable shadow boolean
+uniform bool enableShadow;
+
+// declare 2D shadow map data
 uniform sampler2DArray shadowMaps;
 uniform int shadowBaseLayers[MAX_LIGHTS]; // layer mapping
 
@@ -275,14 +279,17 @@ void main() {
 
         // add shadow to result
         float shadow = 0.0;
-        float NL = clamp(dot(L, N), 0.0, 1.0);
-        if (shadowBaseLayers[i] != -1) {
-            if (uLights[i].type == 0) {
-                shadow = getShadowCube(i);
-            } else {
-                shadow = getShadow2D(i, NL);
+        if (enableShadow) {
+            if (shadowBaseLayers[i] != -1) {
+                if (uLights[i].type == 0) {
+                    shadow = getShadowCube(i);
+                } else {
+                    float NL = clamp(dot(L, N), 0.0, 1.0);
+                    shadow = getShadow2D(i, NL);
+                }
             }
         }
+
 
         color += (1 - shadow) * lightVal;
     }
