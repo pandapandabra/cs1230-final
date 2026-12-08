@@ -47,6 +47,8 @@ add_executable(${PROJECT_NAME}
     src/utils/shaderloader.h
     src/utils/aspectratiowidget/aspectratiowidget.hpp
 
+        src/shadow/shadowdata.cpp
+        src/shadow/shadowdata.h
 )
 
 add_executable(lsystem_test
