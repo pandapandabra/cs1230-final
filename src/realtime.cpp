@@ -1039,7 +1039,11 @@ void Realtime::renderShadowMaps() {
     glUseProgram(0);
 
     // unbind the FBO
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+
+    // reset settings
+    glCullFace(GL_BACK);
+    glViewport(0, 0, size().width() * m_devicePixelRatio, size().height() * m_devicePixelRatio);
 }
 
 void Realtime::renderGeometries(const GLuint shader) {
@@ -1078,7 +1082,7 @@ void Realtime::renderGeometries(const GLuint shader) {
 }
 
 void Realtime::setShadowUniforms(const GLuint shader) const {
-    constexpr int SHADOW_2D_UNIT = 5;
+    constexpr int SHADOW_2D_UNIT = 7;
 
     // bind and pass simpler 2D textures
     glActiveTexture(GL_TEXTURE0 + SHADOW_2D_UNIT);
