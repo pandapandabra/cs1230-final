@@ -5,6 +5,7 @@
 
 constexpr float nearPlane = 0.1f;
 constexpr float farPlane = 50.0f;
+constexpr float shadowRange = 25.f;
 constexpr float aspect = static_cast<float>(SHADOW_WIDTH) / static_cast<float>(SHADOW_HEIGHT);
 
 static glm::mat4 getDirectionalLightSpaceMatrix(const SceneLightData& lightData);
@@ -53,9 +54,9 @@ glm::mat4 getDirectionalLightSpaceMatrix(const SceneLightData& lightData) {
 
     // get projection matrix
     const glm::mat4 lightProjection = glm::ortho(
-        -10.0f, 10.0f,  // left, right
-        -10.0f, 10.0f,  // bottom, top
-        0.1f, 50.0f   // near, far
+        -shadowRange, shadowRange,  // left, right
+        -shadowRange, shadowRange,  // bottom, top
+        nearPlane, farPlane   // near, far
     );
 
     // get light space matrix
