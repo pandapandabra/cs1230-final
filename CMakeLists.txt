@@ -46,6 +46,10 @@ add_executable(${PROJECT_NAME}
     src/utils/sceneparser.h
     src/utils/shaderloader.h
     src/utils/aspectratiowidget/aspectratiowidget.hpp
+    src/utils/flagcontroller.h src/utils/flagcontroller.cpp
+    src/flag/cloth.h src/flag/cloth.cpp
+    src/flag/dynamicmesh.h src/flag/dynamicmesh.cpp
+    src/flag/wind.h src/flag/wind.cpp
 
 )
 
