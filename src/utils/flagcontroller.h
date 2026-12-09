@@ -23,11 +23,12 @@ public:
     glm::mat4 poleMatrix() const;
     glm::mat4 capMatrix() const;
 
-    glm::vec3 currentWind() const { return m_env.wind; }
+    glm::vec3 treeWind() const { return m_treeWind; }
     float windSpeed() const { return m_wind.strength; }
     float windAngle() const { return m_wind.angleDeg; }
     Cloth m_cloth{m_poleBase + glm::vec3(m_poleRadius + 0.01f, 7.8f, 0.f),
                   4.5f, 3.f, 30, 45};
+    glm::vec3 m_treeWind = glm::vec3(0.f);
 
 
 private:

@@ -249,7 +249,7 @@ void Realtime::paintGL() {
 
     // pass shadow maps to shader
     setShadowUniforms(m_shader);
-    glUniform3fv(loc("uWind"), 1, glm::value_ptr(m_flag.currentWind()));
+    glUniform3fv(loc("uWind"), 1, glm::value_ptr(m_flag.treeWind()));
 
     if (!m_statsTimer.isValid()) {
         m_statsTimer.start();
@@ -1059,7 +1059,7 @@ void Realtime::renderShadowMaps() {
             auto lightSpaceMatrix = lightSpaceMatrices.at(0);
             glUniformMatrix4fv(glGetUniformLocation(m_shadow_2D_shader, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
 
-            glm::vec3 wind = m_flag.currentWind();
+            glm::vec3 wind = m_flag.treeWind();
             glUniform3fv(glGetUniformLocation(m_shadow_2D_shader, "uWind"), 1, &wind[0]);
 
             // render geometries using shadow shader

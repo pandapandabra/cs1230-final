@@ -11,7 +11,7 @@ uniform mat4 lightSpaceMatrix;
 
 uniform vec3 uWind;
 uniform bool uSway;
-const float bendScale = 0.003;
+const float bendScale = 0.0035;
 
 void main() {
     vec4 worldPos = modelMatrix * vec4(posInObj, 1);

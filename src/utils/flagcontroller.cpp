@@ -32,6 +32,9 @@ void FlagController::update() {
         m_env.wind = m_wind.at(m_time);
         m_cloth.step(m_dt, m_env);
     }
+    float frameDt = m_dt * m_substeps;
+    float a = frameDt / (1.f + frameDt);
+    m_treeWind += a * (m_env.wind - m_treeWind);
 }
 //Drawing
 
