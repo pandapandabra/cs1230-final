@@ -15,7 +15,7 @@ Cloth::Cloth(const glm::vec3 &origin, float width, float height,
         for (int c = 0; c < m_cols; c++) {
             bool nudged = (r == m_rows - 1 && c == m_cols - 1);
             float z = nudged ? 0.0005f : 0.f;
-            addParticle(origin + glm::vec3(c * dx, -r * dy, z), isPinned(r, c));
+            addParticle(origin + glm::vec3(c * dx, -r * dy, z));
         }
 
     // Springs
@@ -47,12 +47,12 @@ Cloth::Cloth(const glm::vec3 &origin, float width, float height,
     }
 }
 
-void Cloth::addParticle(const glm::vec3 &p, bool pinned) {
+void Cloth::addParticle(const glm::vec3 &p) {
     Particle q;
     q.pos = p;
     q.prevPos = p;
     q.restPos = p;
-    q.pinned = pinned;
+    q.pinned = (m_particles.size() % m_cols == 0);
     m_particles.push_back(q);
 }
 

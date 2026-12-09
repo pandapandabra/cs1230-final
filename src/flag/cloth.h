@@ -70,7 +70,7 @@ private:
     // Building the grid.
     int idx(int r, int c) const { return r * m_cols + c; }
     bool isPinned(int r, int c) const;
-    void addParticle(const glm::vec3 &p, bool pinned);
+    void addParticle(const glm::vec3 &p);
     void addSpring(int a, int b, SpringType type);
     void addTriangle(int a, int b, int c);
 

@@ -35,9 +35,9 @@ void DynamicMesh::init(const Cloth &clo) {
 
     update(clo);
 }
-clo
+
 void DynamicMesh::update(const Cloth &clo) {
-    const std::vector<Cloth> &ps = clo.particles();
+    const std::vector<Particle> &ps = clo.particles();
     const std::vector<int> &tri = clo.triangles();
 
     std::fill(m_normals.begin(), m_normals.end(), glm::vec3(0.f));

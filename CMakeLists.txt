@@ -61,6 +61,11 @@ add_executable(lsystem_test
     src/environment/lsystem.h
 )
 
+set_target_properties(projects_gearup PROPERTIES
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_GUI_IDENTIFIER "edu.brown.cs1230.final"
+)
+
 target_include_directories(lsystem_test PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
