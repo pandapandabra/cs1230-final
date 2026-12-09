@@ -9,6 +9,9 @@ uniform mat4 uModel;
 uniform mat4 uView;
 uniform mat4 uProjection;
 uniform bool uInstanced;
+uniform vec3 uWind;
+uniform bool uSway;
+const float bendScale = 0.003;
 
 out vec3 vNormal;
 out vec3 vWorldPos;
@@ -18,6 +21,7 @@ void main() {
     vUV = aUV;
     mat4 model = uInstanced ? aInstanceModel : uModel;
     vec4 worldPos = model * vec4(aPosition, 1.0);
+    if (uSway) worldPos.xz += uWind.xz * (worldPos.y * bendScale);
 
     vWorldPos = worldPos.xyz;
     vNormal = normalize(transpose(inverse(mat3(model))) * aNormal);

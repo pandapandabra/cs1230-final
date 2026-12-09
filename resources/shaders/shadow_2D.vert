@@ -9,6 +9,12 @@ uniform mat4 modelMatrix;
 // declare a uniform mat4 to store light matrix
 uniform mat4 lightSpaceMatrix;
 
+uniform vec3 uWind;
+uniform bool uSway;
+const float bendScale = 0.003;
+
 void main() {
+    vec4 worldPos = modelMatrix * vec4(posInObj, 1);
+    if (uSway) worldPos.xz += uWind.xz * (worldPos.y * bendScale);
     gl_Position = lightSpaceMatrix * modelMatrix * vec4(posInObj, 1);
 }

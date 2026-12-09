@@ -133,6 +133,7 @@ void Realtime::initializeGL() {
     m_mudTexture=loadTexture(":/resources/textures/mud_color.png");
     m_cloudTexture = createCloudTexture();
     createAllMeshes();
+    m_flag.init();
 
     // create shadow shader and FBO
     m_shadow_2D_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_2D.vert", ":/resources/shaders/shadow_2D.frag");
@@ -159,6 +160,7 @@ void Realtime::finish() {
     glDeleteTextures(1,&m_mudTexture);
 
     // Students: anything requiring OpenGL calls when the program exits should be done here
+    m_flag.cleanup();
     deleteMeshes();
 
     if (m_shader != 0) {
@@ -247,6 +249,7 @@ void Realtime::paintGL() {
 
     // pass shadow maps to shader
     setShadowUniforms(m_shader);
+    glUniform3fv(loc("uWind"), 1, glm::value_ptr(m_flag.currentWind()));
 
     if (!m_statsTimer.isValid()) {
         m_statsTimer.start();
@@ -296,6 +299,7 @@ void Realtime::paintGL() {
     glUniform1i(loc("uInstanced"), GL_FALSE);
 
     if(instancing) {
+        glUniform1i(loc("uSway"), GL_TRUE);
         setMaterial(m_branchMaterial);
         setNormalMap(PrimitiveType::PRIMITIVE_CYLINDER);
         setColorMap(PrimitiveType::PRIMITIVE_CYLINDER);
@@ -321,9 +325,33 @@ void Realtime::paintGL() {
         setMaterial(shape.primitive.material);
         setNormalMap(type);
         setColorMap(shape.primitive.type);
+        glUniform1i(loc("uSway"), type == PrimitiveType::PRIMITIVE_CYLINDER || type == PrimitiveType::PRIMITIVE_SPHERE);
         drawMesh(type, shape.ctm);
         drawCalls++;
     }
+
+    glUniform1i(loc("uInstanced"), GL_FALSE);
+    glUniform1i(loc("uUseNormalMap"), GL_FALSE);
+    glUniform1i(loc("uUseColorMap"), GL_FALSE);
+    glUniform1i(loc("uUseMudMap"), GL_FALSE);
+    glUniform1i(loc("uSway"), GL_FALSE);
+
+    //Flag and Pole draw
+    SceneMaterial poleMaterial{};
+    poleMaterial.cAmbient = poleMaterial.cDiffuse = glm::vec4(0.6f, 0.6f, 0.62f, 1.f);
+    poleMaterial.cSpecular = glm::vec4(0.8f, 0.8f, 0.8f, 1.f);
+    poleMaterial.shininess = 40.f;
+    setMaterial(poleMaterial);
+    drawMesh(PrimitiveType::PRIMITIVE_CYLINDER, m_flag.poleMatrix());
+
+    SceneMaterial capMaterial = poleMaterial;
+    capMaterial.cAmbient = capMaterial.cDiffuse = glm::vec4(0.8f, 0.7f, 0.3f, 1.f);
+    capMaterial.shininess = 60.f;
+    setMaterial(capMaterial);
+    drawMesh(PrimitiveType::PRIMITIVE_SPHERE, m_flag.capMatrix());
+
+    m_flag.draw(m_shader);
+    drawCalls += 3;
 
 
     // time stats
@@ -740,6 +768,7 @@ void Realtime::loadTreeDemo() {
 
 
     m_sceneLoaded = true;
+    m_flag.reset();
     m_geometryDirty = true;
     updateSun();
 
@@ -1030,6 +1059,9 @@ void Realtime::renderShadowMaps() {
             auto lightSpaceMatrix = lightSpaceMatrices.at(0);
             glUniformMatrix4fv(glGetUniformLocation(m_shadow_2D_shader, "lightSpaceMatrix"), 1, GL_FALSE, &lightSpaceMatrix[0][0]);
 
+            glm::vec3 wind = m_flag.currentWind();
+            glUniform3fv(glGetUniformLocation(m_shadow_2D_shader, "uWind"), 1, &wind[0]);
+
             // render geometries using shadow shader
             renderGeometries(m_shadow_2D_shader);
         }
@@ -1073,12 +1105,35 @@ void Realtime::renderGeometries(const GLuint shader) {
         glm::mat4 modelInverseTranspose = glm::transpose(glm::inverse(shape.ctm));
         glUniformMatrix4fv(modelInverseTransposeLocation, 1, GL_FALSE, &modelInverseTranspose[0][0]);
 
+        PrimitiveType type = shape.primitive.type;
+        glUniform1i(glGetUniformLocation(shader, "uSway"), type == PrimitiveType::PRIMITIVE_CYLINDER || type == PrimitiveType::PRIMITIVE_SPHERE);
+
         // draw geometry
         glDrawArrays(GL_TRIANGLES, 0, mesh.vertexCount);
     }
 
     // unbind vertex data
     glBindVertexArray(0);
+    glUniform1i(glGetUniformLocation(shader, "uSway"), GL_FALSE);
+
+
+
+    auto drawFlagShape = [&](PrimitiveType type, const glm::mat4 &model) {
+        auto [p1, p2] = getMeshParameters(model);
+        MeshKey key = {static_cast<int>(type), p1, p2};
+        if (m_meshes.find(key) == m_meshes.end()) createMesh(type, p1, p2);
+        auto it = m_meshes.find(key);
+        if (it == m_meshes.end()) return;
+        glBindVertexArray(it->second.vao);
+        glUniformMatrix4fv(modelLocation, 1, GL_FALSE, &model[0][0]);
+        glm::mat4 invT = glm::transpose(glm::inverse(model));
+        glUniformMatrix4fv(modelInverseTransposeLocation, 1, GL_FALSE, &invT[0][0]);
+        glDrawArrays(GL_TRIANGLES, 0, it->second.vertexCount);
+    };
+
+    drawFlagShape(PrimitiveType::PRIMITIVE_CYLINDER, m_flag.poleMatrix());
+    drawFlagShape(PrimitiveType::PRIMITIVE_SPHERE, m_flag.capMatrix());
+    m_flag.drawDepth(modelLocation, modelInverseTransposeLocation);
 }
 
 void Realtime::setShadowUniforms(const GLuint shader) const {
@@ -1233,6 +1288,14 @@ void Realtime::rotateCamera(float deltaX, float deltaY) {
 // Input and animation
 
 void Realtime::keyPressEvent(QKeyEvent *event) {
+    switch (event->key()) {
+        case Qt::Key_Up:    m_flag.adjustWind(0.5f, 0.f);  return;
+        case Qt::Key_Down:  m_flag.adjustWind(-0.5f, 0.f); return;
+        case Qt::Key_Left:  m_flag.adjustWind(0.f, -15.f); return;
+        case Qt::Key_Right: m_flag.adjustWind(0.f, 15.f);  return;
+        case Qt::Key_R: if (!event->isAutoRepeat()) m_flag.reset(); return;
+        default: break;
+    }
 
     if (m_forestDemo && !event->isAutoRepeat()) {
         if (event->key() == Qt::Key_C) {
@@ -1344,6 +1407,7 @@ void Realtime::timerEvent(QTimerEvent *event) {
     // use elapsed seconds for frame-independent animation
     float deltaTime = m_elapsedTimer.elapsed() * 0.001f;
     m_elapsedTimer.restart();
+    m_flag.update();
 
     if (m_forestDemo && m_cloudAnimating) {
         m_cloudTime = std::fmod(m_cloudTime + deltaTime * m_cloudSpeed, 10.f);

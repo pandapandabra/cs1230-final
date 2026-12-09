@@ -10,6 +10,9 @@ struct Light {
     float penumbra;
 };
 
+uniform vec3 uWind;
+uniform bool uSway;
+
 uniform Light uLights[8];
 uniform int uLightCount;
 
