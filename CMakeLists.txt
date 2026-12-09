@@ -46,6 +46,10 @@ add_executable(${PROJECT_NAME}
     src/utils/sceneparser.h
     src/utils/shaderloader.h
     src/utils/aspectratiowidget/aspectratiowidget.hpp
+    src/utils/flagcontroller.h src/utils/flagcontroller.cpp
+    src/flag/cloth.h src/flag/cloth.cpp
+    src/flag/dynamicmesh.h src/flag/dynamicmesh.cpp
+    src/flag/wind.h src/flag/wind.cpp
 
         src/shadow/shadowdata.cpp
         src/shadow/shadowdata.h
@@ -55,6 +59,11 @@ add_executable(lsystem_test
     tests/lsystem_test.cpp
     src/environment/lsystem.cpp
     src/environment/lsystem.h
+)
+
+set_target_properties(projects_gearup PROPERTIES
+    MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_GUI_IDENTIFIER "edu.brown.cs1230.final"
 )
 
 target_include_directories(lsystem_test PRIVATE

@@ -15,9 +15,11 @@
 #include <unordered_map>
 #include "utils/sceneparser.h"
 #include "utils/scenedata.h"
+#include "utils/flagcontroller.h"
 #include <map>
 #include <tuple>
 #include <limits>
+
 
 #include "shadow/shadowdata.h"
 
@@ -90,6 +92,7 @@ private:
     GLuint m_rockTexture=0;
     GLuint m_barkTexture=0;
     GLuint m_mudTexture=0;
+    GLuint m_flagTexture=0;
 
     GLuint loadTexture(const QString &path);
     void setColorMap(PrimitiveType type);
@@ -183,6 +186,9 @@ private:
     GLuint m_shadow_texture_array;
     std::vector<ShadowData> m_shadow_data;
 
+    /* -----------Flag------------- */
+    FlagController m_flag;
+    
     /* -----------Custom FBO------------- */
     void makeSceneFBO();
     void renderScene();

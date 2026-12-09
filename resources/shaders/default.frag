@@ -47,6 +47,7 @@ uniform bool uUseMudMap;
 
 vec3 getSurfaceNormal() {
     vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
     if (!uUseNormalMap) return N;
 
     vec2 uv = vUV * uUVRepeat;
@@ -105,7 +106,7 @@ float getShadow2D(int index, float NL) {
     }
 
     // calculate bias
-    float bias = max(0.05 * (1.0 - NL), 0.005);
+    float bias = max(0.005 * (1.0 - NL), 0.0005);
 
     // PCF
     float currentDepth = projCoords.z;
