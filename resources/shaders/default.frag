@@ -105,7 +105,7 @@ float getShadow2D(int index, float NL) {
     }
 
     // calculate bias
-    float bias = max(0.05 * (1.0 - NL), 0.005);
+    float bias = max(0.005 * (1.0 - NL), 0.0005);
 
     // PCF
     float currentDepth = projCoords.z;
