@@ -913,7 +913,7 @@ void Realtime::loadTreeDemo() {
     for (float x : {-1.2f, 1.2f}) {
         SceneLightData windowLight{};
         windowLight.id = static_cast<int>(m_renderData.lights.size());
-        windowLight.type = LightType::LIGHT_POINT;
+        windowLight.type = LightType::LIGHT_DIRECTIONAL;
         windowLight.pos = glm::vec4(cabinPosition + glm::vec3(x, 1.45f, 2.05f), 1.f);
         windowLight.color = glm::vec4(0.f, 0.f, 0.f, 1.f);
         windowLight.function = glm::vec3(1.f, 0.22f, 0.35f);
@@ -966,6 +966,9 @@ void Realtime::loadTreeDemo() {
     m_branchModels.clear();
     m_leafModels.clear();
 
+    // more light
+    loadStreetLampModel();
+
     for (const RenderShapeData &shape : m_renderData.shapes) {
 
         if (!shape.treeInstance) {
@@ -998,6 +1001,143 @@ void Realtime::loadTreeDemo() {
     update();
 }
 
+void Realtime::loadStreetLampModel() {
+    // ---------------- Street Lamp ----------------
+
+    glm::vec3 lampPosition(-3.5f, 0.f, 3.f);
+    float lampScale = 0.4f;
+
+    glm::vec3 metalColor(0.08f, 0.08f, 0.09f);
+    glm::vec3 darkMetalColor(0.09f, 0.09f, 0.10f);
+    glm::vec3 glassColor(0.9f, 0.84f, 0.68f);
+
+    auto lampPart = [&](PrimitiveType type,
+                        glm::vec3 position,
+                        glm::vec3 dimensions,
+                        glm::vec3 diffuse,
+                        glm::vec3 specular,
+                        float shininess,
+                        glm::vec3 axis = glm::vec3(0.f, 1.f, 0.f),
+                        float angle = 0.f) {
+
+        glm::mat4 model = glm::translate(glm::mat4(1.f), lampPosition);
+        model = glm::scale(model, glm::vec3(lampScale));
+        model = glm::translate(model, position);
+        model = glm::rotate(model, glm::radians(angle), glm::normalize(axis));
+        model = glm::scale(model, dimensions);
+
+        RenderShapeData shape{};
+        shape.primitive.type = type;
+        shape.primitive.material.clear();
+        shape.primitive.material.cDiffuse = glm::vec4(diffuse, 1.f);
+        shape.primitive.material.cSpecular = glm::vec4(specular, 1.f);
+        shape.primitive.material.shininess = shininess;
+        shape.ctm = model;
+        shape.treeInstance = false;
+
+        if (type == PrimitiveType::PRIMITIVE_GLASS) {
+            shape.primitive.material.cEmissive =
+                glm::vec4(1.f, 0.85f, 0.62f, 1.f);
+        }
+
+        m_renderData.shapes.push_back(shape);
+    };
+
+    // Specular coefficients
+    glm::vec3 metalSpecular(0.35f);
+    glm::vec3 poleSpecular(0.4f);
+    glm::vec3 glassSpecular(0.25f);
+
+    // ---------------- Base ----------------
+
+    // Simplified base
+    lampPart(PrimitiveType::PRIMITIVE_CYLINDER,
+             {0.f, 0.15f, 0.f},
+             {0.85f, 0.30f, 0.85f},
+             metalColor, metalSpecular, 30.f);
+
+    // ---------------- Pole ----------------
+
+    // Main pole
+    lampPart(PrimitiveType::PRIMITIVE_CYLINDER,
+             {0.f, 2.95f, 0.f},
+             {0.22f, 5.30f, 0.22f},
+             darkMetalColor, poleSpecular, 35.f);
+
+    // Lantern bottom
+    lampPart(PrimitiveType::PRIMITIVE_CYLINDER,
+             {0.f, 5.60f, 0.f},
+             {0.50f, 0.08f, 0.50f},
+             metalColor, metalSpecular, 30.f);
+
+    // ---------------- Glass panels ----------------
+
+    lampPart(PrimitiveType::PRIMITIVE_GLASS,
+             {0.f, 5.945f, 0.18f},
+             {0.38f, 0.65f, 0.02f},
+             glassColor, glassSpecular, 20.f);
+
+    lampPart(PrimitiveType::PRIMITIVE_GLASS,
+             {0.f, 5.945f, -0.18f},
+             {0.38f, 0.65f, 0.02f},
+             glassColor, glassSpecular, 20.f);
+
+    lampPart(PrimitiveType::PRIMITIVE_GLASS,
+             {0.18f, 5.945f, 0.f},
+             {0.02f, 0.65f, 0.38f},
+             glassColor, glassSpecular, 20.f);
+
+    lampPart(PrimitiveType::PRIMITIVE_GLASS,
+             {-0.18f, 5.945f, 0.f},
+             {0.02f, 0.65f, 0.38f},
+             glassColor, glassSpecular, 20.f);
+
+    // ---------------- Lantern frame ----------------
+
+    for (float x : {-0.19f, 0.19f}) {
+        for (float z : {-0.19f, 0.19f}) {
+            lampPart(PrimitiveType::PRIMITIVE_GLASS,
+                     {x, 5.945f, z},
+                     {0.035f, 0.65f, 0.035f},
+                     metalColor, metalSpecular, 30.f);
+        }
+    }
+
+    // ---------------- Lantern roof ----------------
+
+    // Roof base
+    lampPart(PrimitiveType::PRIMITIVE_CYLINDER,
+             {0.f, 6.30f, 0.f},
+             {0.80f, 0.10f, 0.80f},
+             metalColor, metalSpecular, 30.f);
+
+    // Roof
+    lampPart(PrimitiveType::PRIMITIVE_CONE,
+             {0.f, 6.48f, 0.f},
+             {0.80f, 0.30f, 0.80f},
+             metalColor, metalSpecular, 30.f);
+
+    // Roof decoration
+    lampPart(PrimitiveType::PRIMITIVE_SPHERE,
+             {0.f, 6.69f, 0.f},
+             {0.12f, 0.14f, 0.12f},
+             metalColor, poleSpecular, 35.f);
+
+    // ---------------- Street Lamp Light ----------------
+
+    SceneLightData lampLight{};
+    lampLight.id = static_cast<int>(m_renderData.lights.size());
+    lampLight.type = LightType::LIGHT_POINT;
+    lampLight.pos = glm::vec4(
+        lampPosition + lampScale * glm::vec3(0.f, 5.945f, 0.f),
+        1.f
+    );
+    lampLight.color = glm::vec4(1.f, 0.85f, 0.62f, 1.f);
+    lampLight.function = glm::vec3(
+        0.35f, 0.015f, 0.004f
+    );
+    m_renderData.lights.push_back(lampLight);
+}
 
 void Realtime::sceneChanged() {
     m_renderData = {};
@@ -1087,7 +1227,7 @@ void Realtime::updateSun() {
     float nightFactor = 1.f - m_sunIntensity;
     glm::vec3 warmLight(1.f, 0.58f, 0.19f);
     for (SceneLightData &light : m_renderData.lights) {
-        if (light.id == 1 || light.id == 2) {
+        if (light.id == 1 || light.id == 2 || light.id == 3) {
             light.color = glm::vec4(warmLight * nightFactor * 1.6f, 1.f);
         }
     }
