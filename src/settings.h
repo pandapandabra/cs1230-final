@@ -12,6 +12,9 @@ enum class RenderFilter {
     RGBPosterization,
     HSVPosterization,
     LuminancePosterization,
+    Grayscale,
+    BlackWhite,
+    GrayscalePosterization,
 };
 
 struct Settings {

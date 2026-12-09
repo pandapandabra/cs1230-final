@@ -27,12 +27,28 @@ float linearizeDepth(float depth) {
             z * (farPlane - nearPlane));
 }
 
+vec3 grayscale(vec3 color) {
+    float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
+
+    return vec3(gray);
+}
+
+vec3 blackAndWhite(vec3 color) {
+    float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
+
+    return vec3(round(gray));
+}
+
 const float levels = 10.0;
 
 // source: https://agatedragon.blog/2026/01/02/creating-a-posterisation-shader/
 float posterize(float x) {
     float n = max(levels - 1.0, 1.0);
 	return round(x * n) / n;
+}
+
+float getLuminance(vec3 color) {
+    return dot(color, vec3(0.2126, 0.7152, 0.0722));
 }
 
 vec3 posterizeRGB(vec3 color) {
@@ -53,13 +69,20 @@ vec3 posterizeHSV(vec3 color) {
 }
 
 vec3 posterizeLuminance(vec3 color) {
-    float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float luminance = getLuminance(color);
 
     float quantized = posterize(luminance);
 
     color *= quantized / max(luminance, 0.0001);
 
-    return clamp( color, 0.0, 1.0);
+    return clamp(color, 0.0, 1.0);
+}
+
+vec3 posterizeGrayscale(vec3 color) {
+    float gray = getLuminance(color);
+    float n = max(levels - 1.0, 1.0);
+
+    return vec3(round(gray * n) / n);
 }
 
 void main() {
@@ -111,6 +134,27 @@ void main() {
         case 7: {
             vec4 pixel = texture(colorTexture, uv);
             fragColor.rgb = posterizeLuminance(pixel.rgb);
+            fragColor.a = pixel.a;
+            break;
+        }
+        // Grayscale
+        case 8: {
+            vec4 pixel = texture(colorTexture, uv);
+            fragColor.rgb = grayscale(pixel.rgb);
+            fragColor.a = pixel.a;
+            break;
+        }
+        // BlackWhite
+        case 9: {
+            vec4 pixel = texture(colorTexture, uv);
+            fragColor.rgb = blackAndWhite(pixel.rgb);
+            fragColor.a = pixel.a;
+            break;
+        }
+        // Grayscale Posterization
+        case 10: {
+            vec4 pixel = texture(colorTexture, uv);
+            fragColor.rgb = posterizeGrayscale(pixel.rgb);
             fragColor.a = pixel.a;
             break;
         }

@@ -174,11 +174,14 @@ void MainWindow::initialize() {
     renderFilterBox->addItem(QStringLiteral("Default"), static_cast<int>(RenderFilter::Default));
     // renderFilterBox->addItem(QStringLiteral("Test"), static_cast<int>(RenderFilter::Test));
     renderFilterBox->addItem(QStringLiteral("Color Invert"), static_cast<int>(RenderFilter::ColorInvert));
+    renderFilterBox->addItem(QStringLiteral("Grayscale"), static_cast<int>(RenderFilter::Grayscale));
+    renderFilterBox->addItem(QStringLiteral("Black and White"), static_cast<int>(RenderFilter::BlackWhite));
     renderFilterBox->addItem(QStringLiteral("Linear Depth"), static_cast<int>(RenderFilter::LinearDepth));
     renderFilterBox->addItem(QStringLiteral("Toon Shading"), static_cast<int>(RenderFilter::Toon));
     renderFilterBox->addItem(QStringLiteral("RGB Posterization"), static_cast<int>(RenderFilter::RGBPosterization));
     renderFilterBox->addItem(QStringLiteral("HSV Posterization"), static_cast<int>(RenderFilter::HSVPosterization));
     renderFilterBox->addItem(QStringLiteral("Luminance Posterization"), static_cast<int>(RenderFilter::LuminancePosterization));
+    renderFilterBox->addItem(QStringLiteral("Grayscale Posterization"), static_cast<int>(RenderFilter::GrayscalePosterization));
 
     vLayout->addWidget(uploadFile);
     vLayout->addWidget(saveImage);
@@ -422,6 +425,6 @@ void MainWindow::onEnableShadowChanged() {
 }
 
 void MainWindow::onRenderFilterChanged(int newValue) {
-    const auto mode = static_cast<RenderFilter>(newValue);
+    const auto mode = static_cast<RenderFilter>(renderFilterBox->itemData(newValue).toInt());
     settings.renderFilter = mode;
 }
