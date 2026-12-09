@@ -20,7 +20,9 @@ enum class PrimitiveType {
     PRIMITIVE_SPHERE,
     PRIMITIVE_MESH,
     PRIMITIVE_ISLAND_TOP,
-    PRIMITIVE_ISLAND_ROCK
+    PRIMITIVE_ISLAND_ROCK,
+    PRIMITIVE_GABLE_ROOF,
+    PRIMITIVE_GRASS
 };
 
 // Enum of the types of transformations that can be applied

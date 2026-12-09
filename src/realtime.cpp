@@ -262,7 +262,11 @@ void Realtime::paintGL() {
         glUniform3fv(loc("uDiffuse"), 1, glm::value_ptr(material.cDiffuse));
         glUniform3fv(loc("uSpecular"), 1, glm::value_ptr(material.cSpecular));
         glUniform1f(loc("uShininess"), material.shininess);
+        glUniform3fv(loc("uEmissive"), 1, glm::value_ptr(material.cEmissive));
     };
+
+    float nightFactor = m_forestDemo ? 1.f - m_sunIntensity : 0.f;
+    glUniform1f(loc("uNightFactor"), nightFactor);
 
     // select the procedural normal map by primitive
     auto setNormalMap = [&](PrimitiveType type) {
@@ -274,7 +278,7 @@ void Realtime::paintGL() {
             texture = m_barkNormalMap;
             strength = 0.8f;
             repeat = glm::vec2(1.f, 2.f);
-        } else if (type==PrimitiveType::PRIMITIVE_CUBE || type==PrimitiveType::PRIMITIVE_ISLAND_TOP) {
+        } else if (type==PrimitiveType::PRIMITIVE_ISLAND_TOP) {
             texture = m_groundNormalMap;
             strength = 0.35f;
             repeat = glm::vec2(6.f);
@@ -314,7 +318,7 @@ void Realtime::paintGL() {
     for (const RenderShapeData &shape : m_renderData.shapes) {
         PrimitiveType type = shape.primitive.type;
 
-        if (instancing && (type == PrimitiveType::PRIMITIVE_CYLINDER || type == PrimitiveType::PRIMITIVE_SPHERE)) {
+        if (instancing && shape.treeInstance) {
             continue;
         }
 
@@ -657,17 +661,18 @@ void Realtime::loadTreeDemo() {
     m_renderData.lights.push_back(sun);
 
     // Helper function for adding geometry
-    auto addShape = [&](PrimitiveType type, const glm::mat4 &model, const glm::vec3 &color) {
+    auto addShape = [&](PrimitiveType type, const glm::mat4 &model, const glm::vec3 &color, bool treeInstance = false) {
 
-        RenderShapeData shape{};
-        shape.primitive.type = type;
-        shape.primitive.material.clear();
-        shape.primitive.material.cAmbient = glm::vec4(color, 1.f);
-        shape.primitive.material.cDiffuse = glm::vec4(color, 1.f);
-        shape.primitive.material.cSpecular = glm::vec4(0.1f, 0.1f, 0.1f, 1.f);
-        shape.primitive.material.shininess = 16.f;
-        shape.ctm = model;
-        m_renderData.shapes.push_back(shape);
+    RenderShapeData shape{};
+    shape.primitive.type = type;
+    shape.primitive.material.clear();
+    shape.primitive.material.cAmbient = glm::vec4(color, 1.f);
+    shape.primitive.material.cDiffuse = glm::vec4(color, 1.f);
+    shape.primitive.material.cSpecular = glm::vec4(0.1f, 0.1f, 0.1f, 1.f);
+    shape.primitive.material.shininess = 16.f;
+    shape.ctm = model;
+    shape.treeInstance = treeInstance;
+    m_renderData.shapes.push_back(shape);
     };
 
     // Generate procedural tree
@@ -677,6 +682,8 @@ void Realtime::loadTreeDemo() {
     std::uniform_real_distribution<float> scaleDist(0.75f, 1.35f);
     std::uniform_real_distribution<float> rotation(0.f, 360.f);
     std::uniform_real_distribution<float> angleDist(25.f, 45.f);
+
+    std::vector<glm::vec3> treePositions;
 
     // Generate a 7 x 7 forest grid
     for (int x = -3; x <= 3; x++) {
@@ -688,6 +695,8 @@ void Realtime::loadTreeDemo() {
             if (distance<7.f||distance>17.f) {
                 continue;
             }
+
+            treePositions.push_back(position);
 
             environment::LSystemConfig config;
             config.iterations = 3;
@@ -701,15 +710,156 @@ void Realtime::loadTreeDemo() {
             transform = glm::scale(transform, glm::vec3(scaleDist(rng)));
 
             for (const auto &model : tree.branches) {
-                addShape(PrimitiveType::PRIMITIVE_CYLINDER, transform * model, glm::vec3(0.38f, 0.22f, 0.10f));
+                addShape(PrimitiveType::PRIMITIVE_CYLINDER, transform * model, glm::vec3(0.38f, 0.22f, 0.10f), true);
             }
 
             for (const auto &model : tree.leaves) {
-                addShape(PrimitiveType::PRIMITIVE_SPHERE, transform * model, glm::vec3(0.22f, 0.55f, 0.18f));
+                addShape(PrimitiveType::PRIMITIVE_SPHERE, transform * model, glm::vec3(0.22f, 0.55f, 0.18f), true);
             }
         }
     }
 
+
+    // rocks
+
+    std::mt19937 rockRng(42);
+
+    std::uniform_real_distribution<float> rockAngle(0.f, 2.f * glm::pi<float>());
+    std::uniform_real_distribution<float> rockDistance(8.5f, 17.f);
+    std::uniform_real_distribution<float> rockSize(0.5f, 1.8f);
+    std::uniform_real_distribution<float> rockHeight(0.4f, 0.75f);
+    std::uniform_real_distribution<float> rockColorVariation(-0.06f, 0.06f);
+    std::vector<glm::vec3> rockPositions;
+
+    int rocksPlaced = 0;
+
+    for (int attempt = 0; attempt < 200 && rocksPlaced < 18; attempt++) {
+        float angle = rockAngle(rockRng);
+        float radius = rockDistance(rockRng);
+
+        glm::vec3 position(radius * std::cos(angle), 0.f, radius * std::sin(angle));
+        bool occupied = false;
+
+        for (const auto &treePosition : treePositions) {
+            if (glm::distance(position, treePosition) < 1.1f) {
+                occupied = true;
+                break;
+            }
+        }
+
+        for (const auto &rockPosition : rockPositions) {
+            if (glm::distance(position, rockPosition) < 1.4f) {
+                occupied = true;
+                break;
+            }
+        }
+
+        if (occupied) {
+            continue;
+        }
+
+        float size = rockSize(rockRng);
+        float height = size * rockHeight(rockRng);
+        rockPositions.push_back(position);
+
+        glm::mat4 model = glm::translate(glm::mat4(1.f), position + glm::vec3(0.f, height * 0.15f, 0.f));
+        model = glm::rotate(model, angle, glm::vec3(0.f, 1.f, 0.f));
+        model = glm::scale(model, glm::vec3(size, height, size * 0.8f));
+        float variation = rockColorVariation(rockRng);
+        glm::vec3 color = glm::vec3(0.42f, 0.40f, 0.36f) + glm::vec3(variation);
+        addShape(PrimitiveType::PRIMITIVE_SPHERE, model, color);
+        rocksPlaced++;
+    }
+
+    // cabin
+    glm::vec3 cabinPosition(-4.2f, 0.f, 1.5f);
+    glm::vec3 woodColor(0.48f, 0.29f, 0.15f);
+    glm::vec3 darkWood(0.22f, 0.13f, 0.07f);
+    glm::vec3 roofColor(0.19f, 0.23f, 0.22f);
+    glm::vec3 trimColor(0.77f, 0.69f, 0.52f);
+    glm::vec3 windowColor(0.12f, 0.19f, 0.25f);
+
+    auto cabinPart = [&](PrimitiveType type, glm::vec3 position, glm::vec3 dimensions, glm::vec3 color) {
+        glm::mat4 model = glm::translate(glm::mat4(1.f), + position);
+        model = glm::scale(model, dimensions);
+        addShape(type, model, color);
+    };
+
+    // main body
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 1.25f, 0.f}, {3.8f, 2.5f, 3.2f}, woodColor);
+    // roof
+    cabinPart(PrimitiveType::PRIMITIVE_GABLE_ROOF, {0.f, 3.175f, 0.f}, {4.3f, 1.35f, 3.7f}, roofColor);
+    // foundation
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 0.12f, 0.f}, {4.f, 0.24f, 3.4f}, darkWood);
+    // front door
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 0.95f, 1.63f}, {0.8f, 1.9f, 0.12f}, darkWood);
+    // door handle
+    cabinPart(PrimitiveType::PRIMITIVE_SPHERE, {0.27f, 0.95f, 1.73f}, {0.09f, 0.09f, 0.09f}, {0.7f, 0.55f, 0.2f});
+    // chimney
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {1.1f, 3.55f, -0.65f}, {0.48f, 1.4f, 0.48f}, {0.35f, 0.22f, 0.18f});
+    // front porch step
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 0.1f, 1.95f}, {1.5f, 0.2f, 0.7f}, darkWood);
+    for (float x : {-1.2f, 1.2f}) {
+        // window frame
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.63f}, {0.85f, 0.9f, 0.12f}, trimColor);
+        // window glass
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.71f}, {0.68f, 0.73f, 0.06f}, windowColor);
+        m_renderData.shapes.back()
+            .primitive.material.cEmissive = glm::vec4(1.f, 0.65f, 0.18f, 1.f);
+        // vertical window divider
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.76f}, {0.055f, 0.75f, 0.04f}, trimColor);
+        // horizontal window divider
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.76f}, {0.7f, 0.055f, 0.04f}, trimColor);
+    }
+
+    // cabin lights
+
+    for (float x : {-1.2f, 1.2f}) {
+        SceneLightData windowLight{};
+        windowLight.id = static_cast<int>(m_renderData.lights.size());
+        windowLight.type = LightType::LIGHT_POINT;
+        windowLight.pos = glm::vec4(cabinPosition + glm::vec3(x, 1.45f, 2.05f), 1.f);
+        windowLight.color = glm::vec4(0.f, 0.f, 0.f, 1.f);
+        windowLight.function = glm::vec3(1.f, 0.22f, 0.35f);
+        m_renderData.lights.push_back(windowLight);
+    }
+
+    // grass
+    std::mt19937 grassRng(101);
+    std::uniform_real_distribution<float> grassAngle(0.f, 2.f * glm::pi<float>());
+    std::uniform_real_distribution<float> grassRadius(7.5f, 17.5f);
+    std::uniform_real_distribution<float> grassScale(0.4f, 0.9f);
+    std::uniform_real_distribution<float> grassColor(0.f, 0.15f);
+
+    int grassPlaced = 0;
+
+    for (int attempt = 0; attempt < 200 && grassPlaced < 60; attempt++) {
+
+        float angle = grassAngle(grassRng);
+        float radius = grassRadius(grassRng);
+        glm::vec3 position(radius * std::cos(angle), 0.f, radius * std::sin(angle));
+        bool occupied = false;
+
+        for (const auto &rockPosition : rockPositions) {
+            if (glm::distance(position, rockPosition) < 0.8f) {
+                occupied = true;
+                break;
+            }
+        }
+
+        if (occupied) {
+            continue;
+        }
+
+        float scale = grassScale(grassRng);
+        glm::mat4 model = glm::translate(glm::mat4(1.f), position);
+        model = glm::rotate(model, angle, glm::vec3(0.f, 1.f, 0.f));
+        model = glm::scale(model, glm::vec3(scale));
+        glm::vec3 color(0.20f, 0.38f + grassColor(grassRng), 0.10f);
+        addShape(PrimitiveType::PRIMITIVE_GRASS, model, color);
+
+        grassPlaced++;
+    }
 
     // Ground
     glm::mat4 ground = glm::translate(glm::mat4(1.f), glm::vec3(0.f, -0.1f, 0.f));
@@ -722,10 +872,13 @@ void Realtime::loadTreeDemo() {
 
     for (const RenderShapeData &shape : m_renderData.shapes) {
 
+        if (!shape.treeInstance) {
+            continue;
+        }
+
         if (shape.primitive.type == PrimitiveType::PRIMITIVE_CYLINDER) {
             m_branchModels.push_back(shape.ctm);
             m_branchMaterial = shape.primitive.material;
-
         } else if (shape.primitive.type == PrimitiveType::PRIMITIVE_SPHERE) {
             m_leafModels.push_back(shape.ctm);
             m_leafMaterial = shape.primitive.material;
@@ -816,6 +969,17 @@ void Realtime::updateSun() {
     SceneLightData &sun = m_renderData.lights[0];
     sun.dir = glm::vec4(-m_sunDirection, 0.f);
     sun.color = glm::vec4(m_sunColor * m_sunIntensity, 1.f);
+
+
+    // window lights
+    float nightFactor = 1.f - m_sunIntensity;
+    glm::vec3 warmLight(1.f, 0.58f, 0.19f);
+    for (SceneLightData &light : m_renderData.lights) {
+        if (light.id == 1 || light.id == 2) {
+            light.color = glm::vec4(warmLight * nightFactor * 1.6f, 1.f);
+        }
+    }
+
 
     glm::vec3 nightSky(0.025f, 0.035f, 0.09f);
     glm::vec3 sunsetSky(0.95f, 0.48f, 0.25f);

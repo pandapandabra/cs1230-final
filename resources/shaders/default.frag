@@ -10,6 +10,10 @@ struct Light {
     float penumbra;
 };
 
+// window lights
+uniform vec3 uEmissive;
+uniform float uNightFactor;
+
 uniform Light uLights[8];
 uniform int uLightCount;
 
@@ -294,5 +298,6 @@ void main() {
         color += (1 - shadow) * lightVal;
     }
 
+    color += uEmissive * uNightFactor;
     fragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
 }
