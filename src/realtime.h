@@ -228,4 +228,7 @@ private:
     // fullscreen vbo and vao to paint fullscreen
     GLuint m_fullscreen_vbo;
     GLuint m_fullscreen_vao;
+
+    void loadStreetLampModel();
+    void loadSpotLightModel();
 };
