@@ -1208,20 +1208,10 @@ void Realtime::makeShadowFBO() {
 
     // delete old shadow fbo and texture
     glDeleteTextures(1, &m_shadow_texture_array);
-    m_shadow_data.clear();
     glDeleteFramebuffers(1, &m_shadow_fbo);
 
-    // count number of layer for lights' shadow, 6 for point light, otherwise 1 layer
-    const int lightNum = std::min(MAX_LIGHTS, static_cast<int>(m_renderData.lights.size()));
-    m_shadow_layer_count = 0;
-    for (int i = 0; i < lightNum; ++i) {
-        const auto& lightData = m_renderData.lights[i];
-        // get new shadow data
-        auto shadowData = createShadowData(lightData, m_shadow_layer_count);
-        m_shadow_data.push_back(shadowData);
-        // advance layer count
-        m_shadow_layer_count += lightData.type == LightType::LIGHT_POINT ? 6 : 1;
-    }
+    // rebuild shadow data
+    makeShadowData();
 
     // generate and bind sampler 2D textures
     glGenTextures(1, &m_shadow_texture_array);
@@ -1246,7 +1236,26 @@ void Realtime::makeShadowFBO() {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+void Realtime::makeShadowData() {
+    m_shadow_data.clear();
+
+    // count number of layer for lights' shadow, 6 for point light, otherwise 1 layer
+    const int lightNum = std::min(MAX_LIGHTS, static_cast<int>(m_renderData.lights.size()));
+    m_shadow_layer_count = 0;
+    for (int i = 0; i < lightNum; ++i) {
+        const auto& lightData = m_renderData.lights[i];
+        // get new shadow data
+        auto shadowData = createShadowData(lightData, m_shadow_layer_count);
+        m_shadow_data.push_back(shadowData);
+        // advance layer count
+        m_shadow_layer_count += lightData.type == LightType::LIGHT_POINT ? 6 : 1;
+    }
+}
+
 void Realtime::renderShadowMaps() {
+    // rebuild shadow data
+    makeShadowData();
+
     // bind shadow maps FBO
     glBindFramebuffer(GL_FRAMEBUFFER, m_shadow_fbo);
 

@@ -171,8 +171,12 @@ private:
     // display scaling
     double m_devicePixelRatio;
 
+    /* -----------Flag------------- */
+    FlagController m_flag;
+
     /* -----------Shadow------------- */
     void makeShadowFBO();
+    void makeShadowData();
     void renderShadowMaps();
     void renderGeometries(GLuint shader);
     void setShadowUniforms(GLuint shader) const;
@@ -185,9 +189,6 @@ private:
     int m_shadow_layer_count = 0;
     GLuint m_shadow_texture_array;
     std::vector<ShadowData> m_shadow_data;
-
-    /* -----------Flag------------- */
-    FlagController m_flag;
     
     /* -----------Custom FBO------------- */
     void makeSceneFBO();
