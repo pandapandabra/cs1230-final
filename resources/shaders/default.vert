@@ -11,7 +11,7 @@ uniform mat4 uProjection;
 uniform bool uInstanced;
 uniform vec3 uWind;
 uniform bool uSway;
-const float bendScale = 0.003;
+const float bendScale = 0.0035;
 
 out vec3 vNormal;
 out vec3 vWorldPos;

@@ -92,6 +92,7 @@ private:
     GLuint m_rockTexture=0;
     GLuint m_barkTexture=0;
     GLuint m_mudTexture=0;
+    GLuint m_flagTexture=0;
 
     GLuint loadTexture(const QString &path);
     void setColorMap(PrimitiveType type);

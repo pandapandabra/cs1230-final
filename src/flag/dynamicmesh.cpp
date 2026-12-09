@@ -7,8 +7,15 @@ void DynamicMesh::init(const Cloth &clo) {
     std::vector<GLuint> indices(tri.begin(), tri.end());
     m_indexCount = GLsizei(indices.size());
 
-    m_vertexData.assign(clo.particles().size() * 6, 0.f);
+    m_vertexData.assign(clo.particles().size() * 8, 0.f);
     m_normals.assign(clo.particles().size(), glm::vec3(0.f));
+
+    for (size_t i = 0; i < clo.particles().size(); i++) {
+        int r = int(i) / clo.cols();
+        int c = int(i) % clo.cols();
+        m_vertexData[8 * i + 6] = float(c) / float(clo.cols() - 1);
+        m_vertexData[8 * i + 7] = 1.f - float(r) / float(clo.rows() - 1);
+    }
 
     glGenVertexArrays(1, &m_vao);
     glGenBuffers(1, &m_vbo);
@@ -25,10 +32,14 @@ void DynamicMesh::init(const Cloth &clo) {
                  indices.data(), GL_STATIC_DRAW);
 
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), reinterpret_cast<void *>(0));
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), reinterpret_cast<void *>(0));
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float),
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
                           reinterpret_cast<void *>(3 * sizeof(float)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 8 * sizeof(float),
+                          reinterpret_cast<void *>(6* sizeof(float)));
+
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -56,12 +67,12 @@ void DynamicMesh::update(const Cloth &clo) {
         float len = glm::length(n);
         n = len > 1e-12f ? n / len : glm::vec3(0.f, 0.f, 1.f);
 
-        m_vertexData[6 * i + 0] = ps[i].pos.x;
-        m_vertexData[6 * i + 1] = ps[i].pos.y;
-        m_vertexData[6 * i + 2] = ps[i].pos.z;
-        m_vertexData[6 * i + 3] = n.x;
-        m_vertexData[6 * i + 4] = n.y;
-        m_vertexData[6 * i + 5] = n.z;
+        m_vertexData[8 * i + 0] = ps[i].pos.x;
+        m_vertexData[8 * i + 1] = ps[i].pos.y;
+        m_vertexData[8 * i + 2] = ps[i].pos.z;
+        m_vertexData[8 * i + 3] = n.x;
+        m_vertexData[8 * i + 4] = n.y;
+        m_vertexData[8 * i + 5] = n.z;
     }
 
     glBindBuffer(GL_ARRAY_BUFFER, m_vbo);

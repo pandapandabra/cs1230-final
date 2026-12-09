@@ -6,9 +6,9 @@
 enum class SpringType { Structural, Shear, Bend };
 
 struct SimParams {
-    float kStructural = 60.f;
-    float kShear = 25.f;
-    float kBend = 6.f;
+    float kStructural = 90.f;
+    float kShear = 37.5f;
+    float kBend = 9.f;
 
     float kDamping = 0.02f;
     float drag = 0.01f;
@@ -65,6 +65,9 @@ public:
 
     const std::vector<Particle> &particles() const { return m_particles; }
     const std::vector<int> &triangles() const { return m_triangles; }
+
+    int rows() const { return m_rows; }
+    int cols() const { return m_cols; }
 
 private:
     // Building the grid.

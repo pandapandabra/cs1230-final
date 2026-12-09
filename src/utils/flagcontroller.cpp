@@ -67,7 +67,20 @@ void FlagController::draw(GLuint shader) {
     GLboolean cullWasOn = glIsEnabled(GL_CULL_FACE);
     glDisable(GL_CULL_FACE);
 
+    if (m_texture) {
+        glActiveTexture(GL_TEXTURE5);
+        glBindTexture(GL_TEXTURE_2D, m_texture);
+        glUniform1i(glGetUniformLocation(shader, "uColorMap"), 5);
+        glUniform1i(glGetUniformLocation(shader, "uUseColorMap"), GL_TRUE);
+        glUniform2f(glGetUniformLocation(shader, "uColorRepeat"), 1.f, 1.f);
+    }
+
     m_clothMesh.draw();
+
+    glUniform1i(glGetUniformLocation(shader, "uUseColorMap"), GL_FALSE);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0);
 
     if (cullWasOn) glEnable(GL_CULL_FACE);
     glBindVertexArray(0);

@@ -131,9 +131,11 @@ void Realtime::initializeGL() {
     m_rockTexture=loadTexture(":/resources/textures/rock_color.png");
     m_barkTexture=loadTexture(":/resources/textures/bark_color.jpg");
     m_mudTexture=loadTexture(":/resources/textures/mud_color.png");
+    m_flagTexture = loadTexture(":/resources/textures/crest.png");
     m_cloudTexture = createCloudTexture();
     createAllMeshes();
     m_flag.init();
+    m_flag.setTexture(m_flagTexture);
 
     // create shadow shader and FBO
     m_shadow_2D_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_2D.vert", ":/resources/shaders/shadow_2D.frag");
@@ -158,6 +160,7 @@ void Realtime::finish() {
     glDeleteTextures(1,&m_rockTexture);
     glDeleteTextures(1,&m_barkTexture);
     glDeleteTextures(1,&m_mudTexture);
+    glDeleteTextures(1, &m_flagTexture);
 
     // Students: anything requiring OpenGL calls when the program exits should be done here
     m_flag.cleanup();
