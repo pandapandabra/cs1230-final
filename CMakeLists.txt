@@ -94,6 +94,8 @@ qt6_add_resources(${PROJECT_NAME} "Resources"
         resources/shaders/shadow_2D.vert
         resources/shaders/shadow_cube.frag
         resources/shaders/shadow_cube.vert
+        resources/shaders/post_process.frag
+        resources/shaders/post_process.vert
 )
 
 file(GLOB_RECURSE TEXTURE_FILES CONFIGURE_DEPENDS
