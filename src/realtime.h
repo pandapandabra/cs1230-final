@@ -144,6 +144,20 @@ private:
     void updateProjectionMatrix();
     void rotateCamera(float deltaX, float deltaY);
 
+    bool m_camPath = false;
+    int m_pathSeg = 0;
+    float m_pathU = 0.f;
+    const float m_segTime = 3.f;
+    std::vector<glm::vec3> m_pathPoints = {
+        {12.f, 9.f, 22.f}, {6.f, 9.f, 10.f}, {-7.f, 2.f, 5.f},
+        {-6.f, 8.f, -9.f},{-8.f, 13.f, -19.f}, {6.f, 11.f, -10.f}, {12.f, 10.f, -5.f}
+    };
+
+    glm::vec3 interpolate(const glm::vec3 &x, const glm::vec3 &y, float u) const;
+    glm::vec3 tangentPoint(int i) const;
+    glm::vec3 bezierPoint(int i, float u) const;
+    void updateCameraPath(float deltaTime);
+
 
     // keyboard
     bool m_mouseDown = false;
