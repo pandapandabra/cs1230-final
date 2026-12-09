@@ -389,7 +389,7 @@ void Realtime::renderScene() {
         setMaterial(shape.primitive.material);
         setNormalMap(type);
         setColorMap(shape.primitive.type);
-        glUniform1i(loc("uSway"), type == PrimitiveType::PRIMITIVE_CYLINDER || type == PrimitiveType::PRIMITIVE_SPHERE);
+        glUniform1i(loc("uSway"), shape.treeInstance || shape.primitive.type == PrimitiveType::PRIMITIVE_GRASS);
         drawMesh(type, shape.ctm);
         drawCalls++;
     }
@@ -503,6 +503,10 @@ void Realtime::createMesh(PrimitiveType type, int p1, int p2) {
     }
 
     Mesh mesh;
+
+    if (type == PrimitiveType::PRIMITIVE_GLASS) {
+        mesh.transparent = true;
+    }
 
     mesh.vertexCount = static_cast<GLsizei>(vertices.size() / 8);
 
@@ -1345,6 +1349,11 @@ void Realtime::renderGeometries(const GLuint shader) {
 
         const Mesh &mesh = it->second;
 
+        // do not render shadow of transparent object
+        if (mesh.transparent) {
+            continue;
+        }
+
         // bind vertex data
         glBindVertexArray(mesh.vao);
 
@@ -1354,7 +1363,7 @@ void Realtime::renderGeometries(const GLuint shader) {
         glUniformMatrix4fv(modelInverseTransposeLocation, 1, GL_FALSE, &modelInverseTranspose[0][0]);
 
         PrimitiveType type = shape.primitive.type;
-        glUniform1i(glGetUniformLocation(shader, "uSway"), type == PrimitiveType::PRIMITIVE_CYLINDER || type == PrimitiveType::PRIMITIVE_SPHERE);
+        glUniform1i(glGetUniformLocation(shader, "uSway"), shape.treeInstance || shape.primitive.type == PrimitiveType::PRIMITIVE_GRASS);
 
         // draw geometry
         glDrawArrays(GL_TRIANGLES, 0, mesh.vertexCount);
