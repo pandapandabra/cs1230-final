@@ -169,6 +169,12 @@ void MainWindow::initialize() {
     enableShadowBox->setText(QStringLiteral("Enable Shadows"));
     enableShadowBox->setChecked(true);
 
+    // Filter
+    renderFilterBox = new QComboBox();
+    renderFilterBox->addItem(QStringLiteral("Color"), static_cast<int>(RenderFilter::Color));
+    renderFilterBox->addItem(QStringLiteral("Color Invert"), static_cast<int>(RenderFilter::ColorInvert));
+    renderFilterBox->addItem(QStringLiteral("Linear Depth"), static_cast<int>(RenderFilter::LinearDepth));
+
     vLayout->addWidget(uploadFile);
     vLayout->addWidget(saveImage);
     vLayout->addWidget(tesselation_label);
@@ -194,9 +200,10 @@ void MainWindow::initialize() {
     vLayout->addWidget(ec3);
     vLayout->addWidget(ec4);
 
-    // Shadow
+    // Features
     vLayout->addWidget(feature_label);
     vLayout->addWidget(enableShadowBox);
+    vLayout->addWidget(renderFilterBox);
 
     connectUIElements();
 
@@ -228,6 +235,7 @@ void MainWindow::connectUIElements() {
     connectFar();
     connectExtraCredit();
     connectEnableShadow();
+    connectRenderFilter();
 }
 
 
@@ -280,6 +288,11 @@ void MainWindow::connectExtraCredit() {
 
 void MainWindow::connectEnableShadow() {
     connect(enableShadowBox, &QCheckBox::clicked, this, &MainWindow::onEnableShadowChanged);
+}
+
+void MainWindow::connectRenderFilter() {
+    connect(renderFilterBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+        this, &MainWindow::onRenderFilterChanged);
 }
 
 // From old Project 6
@@ -401,4 +414,9 @@ void MainWindow::onExtraCredit4() {
 
 void MainWindow::onEnableShadowChanged() {
     settings.enableShadows = !settings.enableShadows;
+}
+
+void MainWindow::onRenderFilterChanged(int newValue) {
+    const auto mode = static_cast<RenderFilter>(newValue);
+    settings.renderFilter = mode;
 }

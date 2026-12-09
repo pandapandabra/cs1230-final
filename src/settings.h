@@ -3,6 +3,15 @@
 
 #include <string>
 
+enum class RenderFilter {
+    Color = 0,
+    ColorInvert,
+    LinearDepth,
+    Toon,
+    Halftone,
+    Posterization,
+};
+
 struct Settings {
     std::string sceneFilePath;
     int shapeParameter1 = 1;
@@ -18,6 +27,9 @@ struct Settings {
 
     // shadow
     bool enableShadows = true;
+
+    // filter
+    RenderFilter renderFilter = RenderFilter::Color;
 };
 
 
