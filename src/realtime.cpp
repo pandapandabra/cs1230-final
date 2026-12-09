@@ -63,6 +63,12 @@ void Realtime::initializeGL() {
     m_timer = startTimer(1000/60);
     m_elapsedTimer.start();
 
+    // get size of screen
+    m_screen_width = static_cast<int>(size().width() * m_devicePixelRatio);
+    m_screen_height = static_cast<int>(size().height() * m_devicePixelRatio);
+    m_fbo_width = m_screen_width;
+    m_fbo_height = m_screen_height;
+
     // Initializing GL.
     // GLEW (GL Extension Wrangler) provides access to OpenGL functions.
     glewExperimental = GL_TRUE;
@@ -78,7 +84,7 @@ void Realtime::initializeGL() {
     // Tells OpenGL to only draw the front face
     glEnable(GL_CULL_FACE);
     // Tells OpenGL how big the screen is
-    glViewport(0, 0, size().width() * m_devicePixelRatio, size().height() * m_devicePixelRatio);
+    glViewport(0, 0, m_screen_width, m_screen_height);
 
     // Students: anything requiring OpenGL calls when the program starts should be done here
 
@@ -138,6 +144,13 @@ void Realtime::initializeGL() {
     m_shadow_2D_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_2D.vert", ":/resources/shaders/shadow_2D.frag");
     m_shadow_cube_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_cube.vert", ":/resources/shaders/shadow_cube.frag");
     makeShadowFBO();
+
+    // create scene FBO to accept
+    makeSceneFBO();
+
+    // create post-processing shader, fullscreen quad, vao and vbo
+    m_post_processing_shader = ShaderLoader::createShaderProgram(":/resources/shaders/post_process.vert", ":/resources/shaders/post_process.frag");
+    initFullScreenQuad();
 }
 
 void Realtime::finish() {
@@ -172,10 +185,34 @@ void Realtime::finish() {
     glDeleteTextures(1, &m_shadow_texture_array);
     glDeleteFramebuffers(1, &m_shadow_fbo);
 
+    // delete scene related FBO and textures
+    glDeleteTextures(1, &m_scene_fbo_color_texture);
+    glDeleteTextures(1, &m_scene_fbo_depth_texture);
+    glDeleteFramebuffers(1, &m_scene_fbo);
+
+    // delete post-processing shader, relate data
+    glDeleteProgram(m_post_processing_shader);
+    glDeleteBuffers(1, &m_fullscreen_vbo);
+    glDeleteVertexArrays(1, &m_fullscreen_vao);
+
     this->doneCurrent();
 }
 
 void Realtime::resizeGL(int w, int h) {
+    // delete old texture, framebuffer
+    glDeleteTextures(1, &m_scene_fbo_color_texture);
+    glDeleteTextures(1, &m_scene_fbo_depth_texture);
+    glDeleteFramebuffers(1, &m_scene_fbo);
+
+    // get size of screen
+    m_screen_width = static_cast<int>(size().width() * m_devicePixelRatio);
+    m_screen_height = static_cast<int>(size().height() * m_devicePixelRatio);
+    m_fbo_width = m_screen_width;
+    m_fbo_height = m_screen_height;
+
+    // generate new scene fbo
+    makeSceneFBO();
+
     // Tells OpenGL how big the screen is
     glViewport(0, 0, static_cast<int>(w * m_devicePixelRatio), static_cast<int>(h * m_devicePixelRatio));
 
@@ -200,6 +237,24 @@ void Realtime::paintGL() {
     // shadow pass
     renderShadowMaps();
 
+    // scene pass
+    renderScene();
+
+    // post-processing pass
+    renderFullScreenQuad();
+}
+
+void Realtime::renderScene() {
+    // bind scene FBO, use custom FBO to store render result
+    glBindFramebuffer(GL_FRAMEBUFFER, m_scene_fbo);
+
+    // set view port
+    glViewport(0, 0, m_fbo_width, m_fbo_height);
+
+    // Cull back-facing triangles -> draw only front-facing triangles
+    glCullFace(GL_BACK);
+
+    //------Mariia's code------
     // clear before drawing the sky
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (!m_sceneLoaded) return;
@@ -214,13 +269,15 @@ void Realtime::paintGL() {
         return glGetUniformLocation(m_shader, name.c_str());
     };
 
+    // pass render filter to shader for style rendering
+    glUniform1i(loc("renderFilter"), static_cast<int>(settings.renderFilter));
+
     // camera and lighting uniforms
     glUniformMatrix4fv(loc("uView"), 1, GL_FALSE, glm::value_ptr(m_view));
     glUniformMatrix4fv(loc("uProjection"), 1, GL_FALSE, glm::value_ptr(m_projection));
 
     glm::vec3 cameraPos = glm::vec3(m_cameraData.pos);
     glUniform3fv(loc("uCameraPos"), 1, glm::value_ptr(cameraPos));
-    \
     glUniform1f(loc("uKa"), m_renderData.globalData.ka);
     glUniform1f(loc("uKd"), m_renderData.globalData.kd);
     glUniform1f(loc("uKs"), m_renderData.globalData.ks);
@@ -346,6 +403,10 @@ void Realtime::paintGL() {
     glBindTexture(GL_TEXTURE_2D, 0);
 
     glUseProgram(0);
+    //------Mariia's code end------
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 //--------------- level of detail -----------------
@@ -1040,10 +1101,6 @@ void Realtime::renderShadowMaps() {
 
     // unbind the FBO
     glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
-
-    // reset settings
-    glCullFace(GL_BACK);
-    glViewport(0, 0, size().width() * m_devicePixelRatio, size().height() * m_devicePixelRatio);
 }
 
 void Realtime::renderGeometries(const GLuint shader) {
@@ -1124,6 +1181,115 @@ void Realtime::setShadowUniforms(const GLuint shader) const {
 
     // deactivate texture
     glActiveTexture(GL_TEXTURE0);
+}
+
+//---------------Filters------------------
+
+void Realtime::makeSceneFBO() {
+    // generate and bind texture for color attachment
+    glGenTextures(1, &m_scene_fbo_color_texture);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_color_texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, m_fbo_width, m_fbo_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // generate and bind texture for depth attachment
+    glGenTextures(1, &m_scene_fbo_depth_texture);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_depth_texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, m_fbo_width, m_fbo_height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // generate and bind an FBO
+    glGenFramebuffers(1, &m_scene_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_scene_fbo);
+
+    // add color texture as color attachment to FBO
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_scene_fbo_color_texture, 0);
+    // add depth texture as depth attachment to FBO
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_scene_fbo_depth_texture, 0);
+
+    // check framebuffer completeness
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        qWarning("Scene FBO is incomplete");
+    }
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Realtime::initFullScreenQuad() {
+    const std::vector fullscreen_quad_data =
+    {   // POSITIONS           // TEXTURE COORDINATES
+        -1.0f,  1.0f, 0.0f,     0.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f,     0.0f, 0.0f,
+         1.0f, -1.0f, 0.0f,     1.0f, 0.0f,
+         1.0f,  1.0f, 0.0f,     1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f,     0.0f, 1.0f,
+         1.0f, -1.0f, 0.0f,     1.0f, 0.0f,
+    };
+
+    // generate and bind vbo for fullscreen quad
+    glGenBuffers(1, &m_fullscreen_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, m_fullscreen_vbo);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(float) * fullscreen_quad_data.size()), fullscreen_quad_data.data(), GL_STATIC_DRAW);
+
+    // generate and bind vao for fullscreen quad
+    glGenVertexArrays(1, &m_fullscreen_vao);
+    glBindVertexArray(m_fullscreen_vao);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), reinterpret_cast<void *>(3 * sizeof(GLfloat)));
+
+    // unbind the fullscreen quad's VBO and VAO
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+}
+
+void Realtime::renderFullScreenQuad() {
+    // bind to widget's default FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+
+    // set view port
+    glViewport(0, 0, m_screen_width, m_screen_height);
+
+    // clear screen color and depth before painting
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // activate texture shader
+    glUseProgram(m_post_processing_shader);
+
+    // bind and pass color texture to shader
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_color_texture);
+    glUniform1i(glGetUniformLocation(m_post_processing_shader, "colorTexture"), 0);
+
+    // bind and pass depth texture to shader
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_depth_texture);
+    glUniform1i(glGetUniformLocation(m_post_processing_shader, "depthTexture"), 1);
+
+    // pass render filter to shader
+    glUniform1i(glGetUniformLocation(m_post_processing_shader, "renderFilter"), static_cast<int>(settings.renderFilter));
+
+    // pass near and fear plane
+    glUniform1f(glGetUniformLocation(m_post_processing_shader, "nearPlane"), settings.nearPlane);
+    glUniform1f(glGetUniformLocation(m_post_processing_shader, "farPlane"), settings.farPlane);
+
+    // bind fullscreen data and draw texture on it
+    glBindVertexArray(m_fullscreen_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    // unbind fullscreen data
+    glBindVertexArray(0);
+    // deactivate texture shader
+    glUseProgram(0);
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 // Camera matrices
