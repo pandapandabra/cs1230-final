@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QSlider>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
@@ -31,7 +32,12 @@ private:
     void connectUploadFile();
     void connectSaveImage();
     void connectExtraCredit();
+
+    // shadow
     void connectEnableShadow();
+
+    // filter
+    void connectRenderFilter();
 
     Realtime *realtime;
     AspectRatioWidget *aspectRatioWidget;
@@ -60,6 +66,9 @@ private:
     // shadow
     QCheckBox *enableShadowBox;
 
+    // filter
+    QComboBox *renderFilterBox;
+
 private slots:
     // From old Project 6
     // void onPerPixelFilter();
@@ -82,4 +91,7 @@ private slots:
 
     // shadow
     void onEnableShadowChanged();
+
+    // filter
+    void onRenderFilterChanged(int newValue);
 };

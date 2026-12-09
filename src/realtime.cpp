@@ -63,6 +63,12 @@ void Realtime::initializeGL() {
     m_timer = startTimer(1000/60);
     m_elapsedTimer.start();
 
+    // get size of screen
+    m_screen_width = static_cast<int>(size().width() * m_devicePixelRatio);
+    m_screen_height = static_cast<int>(size().height() * m_devicePixelRatio);
+    m_fbo_width = m_screen_width;
+    m_fbo_height = m_screen_height;
+
     // Initializing GL.
     // GLEW (GL Extension Wrangler) provides access to OpenGL functions.
     glewExperimental = GL_TRUE;
@@ -78,7 +84,7 @@ void Realtime::initializeGL() {
     // Tells OpenGL to only draw the front face
     glEnable(GL_CULL_FACE);
     // Tells OpenGL how big the screen is
-    glViewport(0, 0, size().width() * m_devicePixelRatio, size().height() * m_devicePixelRatio);
+    glViewport(0, 0, m_screen_width, m_screen_height);
 
     // Students: anything requiring OpenGL calls when the program starts should be done here
 
@@ -141,6 +147,13 @@ void Realtime::initializeGL() {
     m_shadow_2D_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_2D.vert", ":/resources/shaders/shadow_2D.frag");
     m_shadow_cube_shader = ShaderLoader::createShaderProgram(":/resources/shaders/shadow_cube.vert", ":/resources/shaders/shadow_cube.frag");
     makeShadowFBO();
+
+    // create scene FBO to accept
+    makeSceneFBO();
+
+    // create post-processing shader, fullscreen quad, vao and vbo
+    m_post_processing_shader = ShaderLoader::createShaderProgram(":/resources/shaders/post_process.vert", ":/resources/shaders/post_process.frag");
+    initFullScreenQuad();
 }
 
 void Realtime::finish() {
@@ -177,10 +190,34 @@ void Realtime::finish() {
     glDeleteTextures(1, &m_shadow_texture_array);
     glDeleteFramebuffers(1, &m_shadow_fbo);
 
+    // delete scene related FBO and textures
+    glDeleteTextures(1, &m_scene_fbo_color_texture);
+    glDeleteTextures(1, &m_scene_fbo_depth_texture);
+    glDeleteFramebuffers(1, &m_scene_fbo);
+
+    // delete post-processing shader, relate data
+    glDeleteProgram(m_post_processing_shader);
+    glDeleteBuffers(1, &m_fullscreen_vbo);
+    glDeleteVertexArrays(1, &m_fullscreen_vao);
+
     this->doneCurrent();
 }
 
 void Realtime::resizeGL(int w, int h) {
+    // delete old texture, framebuffer
+    glDeleteTextures(1, &m_scene_fbo_color_texture);
+    glDeleteTextures(1, &m_scene_fbo_depth_texture);
+    glDeleteFramebuffers(1, &m_scene_fbo);
+
+    // get size of screen
+    m_screen_width = static_cast<int>(size().width() * m_devicePixelRatio);
+    m_screen_height = static_cast<int>(size().height() * m_devicePixelRatio);
+    m_fbo_width = m_screen_width;
+    m_fbo_height = m_screen_height;
+
+    // generate new scene fbo
+    makeSceneFBO();
+
     // Tells OpenGL how big the screen is
     glViewport(0, 0, static_cast<int>(w * m_devicePixelRatio), static_cast<int>(h * m_devicePixelRatio));
 
@@ -205,6 +242,24 @@ void Realtime::paintGL() {
     // shadow pass
     renderShadowMaps();
 
+    // scene pass
+    renderScene();
+
+    // post-processing pass
+    renderFullScreenQuad();
+}
+
+void Realtime::renderScene() {
+    // bind scene FBO, use custom FBO to store render result
+    glBindFramebuffer(GL_FRAMEBUFFER, m_scene_fbo);
+
+    // set view port
+    glViewport(0, 0, m_fbo_width, m_fbo_height);
+
+    // Cull back-facing triangles -> draw only front-facing triangles
+    glCullFace(GL_BACK);
+
+    //------Mariia's code------
     // clear before drawing the sky
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (!m_sceneLoaded) return;
@@ -219,13 +274,15 @@ void Realtime::paintGL() {
         return glGetUniformLocation(m_shader, name.c_str());
     };
 
+    // pass render filter to shader for style rendering
+    glUniform1i(loc("renderFilter"), static_cast<int>(settings.renderFilter));
+
     // camera and lighting uniforms
     glUniformMatrix4fv(loc("uView"), 1, GL_FALSE, glm::value_ptr(m_view));
     glUniformMatrix4fv(loc("uProjection"), 1, GL_FALSE, glm::value_ptr(m_projection));
 
     glm::vec3 cameraPos = glm::vec3(m_cameraData.pos);
     glUniform3fv(loc("uCameraPos"), 1, glm::value_ptr(cameraPos));
-    \
     glUniform1f(loc("uKa"), m_renderData.globalData.ka);
     glUniform1f(loc("uKd"), m_renderData.globalData.kd);
     glUniform1f(loc("uKs"), m_renderData.globalData.ks);
@@ -268,7 +325,11 @@ void Realtime::paintGL() {
         glUniform3fv(loc("uDiffuse"), 1, glm::value_ptr(material.cDiffuse));
         glUniform3fv(loc("uSpecular"), 1, glm::value_ptr(material.cSpecular));
         glUniform1f(loc("uShininess"), material.shininess);
+        glUniform3fv(loc("uEmissive"), 1, glm::value_ptr(material.cEmissive));
     };
+
+    float nightFactor = m_forestDemo ? 1.f - m_sunIntensity : 0.f;
+    glUniform1f(loc("uNightFactor"), nightFactor);
 
     // select the procedural normal map by primitive
     auto setNormalMap = [&](PrimitiveType type) {
@@ -280,7 +341,7 @@ void Realtime::paintGL() {
             texture = m_barkNormalMap;
             strength = 0.8f;
             repeat = glm::vec2(1.f, 2.f);
-        } else if (type==PrimitiveType::PRIMITIVE_CUBE || type==PrimitiveType::PRIMITIVE_ISLAND_TOP) {
+        } else if (type==PrimitiveType::PRIMITIVE_ISLAND_TOP) {
             texture = m_groundNormalMap;
             strength = 0.35f;
             repeat = glm::vec2(6.f);
@@ -321,7 +382,7 @@ void Realtime::paintGL() {
     for (const RenderShapeData &shape : m_renderData.shapes) {
         PrimitiveType type = shape.primitive.type;
 
-        if (instancing && (type == PrimitiveType::PRIMITIVE_CYLINDER || type == PrimitiveType::PRIMITIVE_SPHERE)) {
+        if (instancing && shape.treeInstance) {
             continue;
         }
 
@@ -377,6 +438,10 @@ void Realtime::paintGL() {
     glBindTexture(GL_TEXTURE_2D, 0);
 
     glUseProgram(0);
+    //------Mariia's code end------
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 //--------------- level of detail -----------------
@@ -688,17 +753,18 @@ void Realtime::loadTreeDemo() {
     m_renderData.lights.push_back(sun);
 
     // Helper function for adding geometry
-    auto addShape = [&](PrimitiveType type, const glm::mat4 &model, const glm::vec3 &color) {
+    auto addShape = [&](PrimitiveType type, const glm::mat4 &model, const glm::vec3 &color, bool treeInstance = false) {
 
-        RenderShapeData shape{};
-        shape.primitive.type = type;
-        shape.primitive.material.clear();
-        shape.primitive.material.cAmbient = glm::vec4(color, 1.f);
-        shape.primitive.material.cDiffuse = glm::vec4(color, 1.f);
-        shape.primitive.material.cSpecular = glm::vec4(0.1f, 0.1f, 0.1f, 1.f);
-        shape.primitive.material.shininess = 16.f;
-        shape.ctm = model;
-        m_renderData.shapes.push_back(shape);
+    RenderShapeData shape{};
+    shape.primitive.type = type;
+    shape.primitive.material.clear();
+    shape.primitive.material.cAmbient = glm::vec4(color, 1.f);
+    shape.primitive.material.cDiffuse = glm::vec4(color, 1.f);
+    shape.primitive.material.cSpecular = glm::vec4(0.1f, 0.1f, 0.1f, 1.f);
+    shape.primitive.material.shininess = 16.f;
+    shape.ctm = model;
+    shape.treeInstance = treeInstance;
+    m_renderData.shapes.push_back(shape);
     };
 
     // Generate procedural tree
@@ -708,6 +774,8 @@ void Realtime::loadTreeDemo() {
     std::uniform_real_distribution<float> scaleDist(0.75f, 1.35f);
     std::uniform_real_distribution<float> rotation(0.f, 360.f);
     std::uniform_real_distribution<float> angleDist(25.f, 45.f);
+
+    std::vector<glm::vec3> treePositions;
 
     // Generate a 7 x 7 forest grid
     for (int x = -3; x <= 3; x++) {
@@ -719,6 +787,8 @@ void Realtime::loadTreeDemo() {
             if (distance<7.f||distance>17.f) {
                 continue;
             }
+
+            treePositions.push_back(position);
 
             environment::LSystemConfig config;
             config.iterations = 3;
@@ -732,15 +802,156 @@ void Realtime::loadTreeDemo() {
             transform = glm::scale(transform, glm::vec3(scaleDist(rng)));
 
             for (const auto &model : tree.branches) {
-                addShape(PrimitiveType::PRIMITIVE_CYLINDER, transform * model, glm::vec3(0.38f, 0.22f, 0.10f));
+                addShape(PrimitiveType::PRIMITIVE_CYLINDER, transform * model, glm::vec3(0.38f, 0.22f, 0.10f), true);
             }
 
             for (const auto &model : tree.leaves) {
-                addShape(PrimitiveType::PRIMITIVE_SPHERE, transform * model, glm::vec3(0.22f, 0.55f, 0.18f));
+                addShape(PrimitiveType::PRIMITIVE_SPHERE, transform * model, glm::vec3(0.22f, 0.55f, 0.18f), true);
             }
         }
     }
 
+
+    // rocks
+
+    std::mt19937 rockRng(42);
+
+    std::uniform_real_distribution<float> rockAngle(0.f, 2.f * glm::pi<float>());
+    std::uniform_real_distribution<float> rockDistance(8.5f, 17.f);
+    std::uniform_real_distribution<float> rockSize(0.5f, 1.8f);
+    std::uniform_real_distribution<float> rockHeight(0.4f, 0.75f);
+    std::uniform_real_distribution<float> rockColorVariation(-0.06f, 0.06f);
+    std::vector<glm::vec3> rockPositions;
+
+    int rocksPlaced = 0;
+
+    for (int attempt = 0; attempt < 200 && rocksPlaced < 18; attempt++) {
+        float angle = rockAngle(rockRng);
+        float radius = rockDistance(rockRng);
+
+        glm::vec3 position(radius * std::cos(angle), 0.f, radius * std::sin(angle));
+        bool occupied = false;
+
+        for (const auto &treePosition : treePositions) {
+            if (glm::distance(position, treePosition) < 1.1f) {
+                occupied = true;
+                break;
+            }
+        }
+
+        for (const auto &rockPosition : rockPositions) {
+            if (glm::distance(position, rockPosition) < 1.4f) {
+                occupied = true;
+                break;
+            }
+        }
+
+        if (occupied) {
+            continue;
+        }
+
+        float size = rockSize(rockRng);
+        float height = size * rockHeight(rockRng);
+        rockPositions.push_back(position);
+
+        glm::mat4 model = glm::translate(glm::mat4(1.f), position + glm::vec3(0.f, height * 0.15f, 0.f));
+        model = glm::rotate(model, angle, glm::vec3(0.f, 1.f, 0.f));
+        model = glm::scale(model, glm::vec3(size, height, size * 0.8f));
+        float variation = rockColorVariation(rockRng);
+        glm::vec3 color = glm::vec3(0.42f, 0.40f, 0.36f) + glm::vec3(variation);
+        addShape(PrimitiveType::PRIMITIVE_SPHERE, model, color);
+        rocksPlaced++;
+    }
+
+    // cabin
+    glm::vec3 cabinPosition(-4.2f, 0.f, 1.5f);
+    glm::vec3 woodColor(0.48f, 0.29f, 0.15f);
+    glm::vec3 darkWood(0.22f, 0.13f, 0.07f);
+    glm::vec3 roofColor(0.19f, 0.23f, 0.22f);
+    glm::vec3 trimColor(0.77f, 0.69f, 0.52f);
+    glm::vec3 windowColor(0.12f, 0.19f, 0.25f);
+
+    auto cabinPart = [&](PrimitiveType type, glm::vec3 position, glm::vec3 dimensions, glm::vec3 color) {
+        glm::mat4 model = glm::translate(glm::mat4(1.f), + position);
+        model = glm::scale(model, dimensions);
+        addShape(type, model, color);
+    };
+
+    // main body
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 1.25f, 0.f}, {3.8f, 2.5f, 3.2f}, woodColor);
+    // roof
+    cabinPart(PrimitiveType::PRIMITIVE_GABLE_ROOF, {0.f, 3.175f, 0.f}, {4.3f, 1.35f, 3.7f}, roofColor);
+    // foundation
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 0.12f, 0.f}, {4.f, 0.24f, 3.4f}, darkWood);
+    // front door
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 0.95f, 1.63f}, {0.8f, 1.9f, 0.12f}, darkWood);
+    // door handle
+    cabinPart(PrimitiveType::PRIMITIVE_SPHERE, {0.27f, 0.95f, 1.73f}, {0.09f, 0.09f, 0.09f}, {0.7f, 0.55f, 0.2f});
+    // chimney
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {1.1f, 3.55f, -0.65f}, {0.48f, 1.4f, 0.48f}, {0.35f, 0.22f, 0.18f});
+    // front porch step
+    cabinPart(PrimitiveType::PRIMITIVE_CUBE, {0.f, 0.1f, 1.95f}, {1.5f, 0.2f, 0.7f}, darkWood);
+    for (float x : {-1.2f, 1.2f}) {
+        // window frame
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.63f}, {0.85f, 0.9f, 0.12f}, trimColor);
+        // window glass
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.71f}, {0.68f, 0.73f, 0.06f}, windowColor);
+        m_renderData.shapes.back()
+            .primitive.material.cEmissive = glm::vec4(1.f, 0.65f, 0.18f, 1.f);
+        // vertical window divider
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.76f}, {0.055f, 0.75f, 0.04f}, trimColor);
+        // horizontal window divider
+        cabinPart(PrimitiveType::PRIMITIVE_CUBE, {x, 1.45f, 1.76f}, {0.7f, 0.055f, 0.04f}, trimColor);
+    }
+
+    // cabin lights
+
+    for (float x : {-1.2f, 1.2f}) {
+        SceneLightData windowLight{};
+        windowLight.id = static_cast<int>(m_renderData.lights.size());
+        windowLight.type = LightType::LIGHT_POINT;
+        windowLight.pos = glm::vec4(cabinPosition + glm::vec3(x, 1.45f, 2.05f), 1.f);
+        windowLight.color = glm::vec4(0.f, 0.f, 0.f, 1.f);
+        windowLight.function = glm::vec3(1.f, 0.22f, 0.35f);
+        m_renderData.lights.push_back(windowLight);
+    }
+
+    // grass
+    std::mt19937 grassRng(101);
+    std::uniform_real_distribution<float> grassAngle(0.f, 2.f * glm::pi<float>());
+    std::uniform_real_distribution<float> grassRadius(7.5f, 17.5f);
+    std::uniform_real_distribution<float> grassScale(0.4f, 0.9f);
+    std::uniform_real_distribution<float> grassColor(0.f, 0.15f);
+
+    int grassPlaced = 0;
+
+    for (int attempt = 0; attempt < 200 && grassPlaced < 60; attempt++) {
+
+        float angle = grassAngle(grassRng);
+        float radius = grassRadius(grassRng);
+        glm::vec3 position(radius * std::cos(angle), 0.f, radius * std::sin(angle));
+        bool occupied = false;
+
+        for (const auto &rockPosition : rockPositions) {
+            if (glm::distance(position, rockPosition) < 0.8f) {
+                occupied = true;
+                break;
+            }
+        }
+
+        if (occupied) {
+            continue;
+        }
+
+        float scale = grassScale(grassRng);
+        glm::mat4 model = glm::translate(glm::mat4(1.f), position);
+        model = glm::rotate(model, angle, glm::vec3(0.f, 1.f, 0.f));
+        model = glm::scale(model, glm::vec3(scale));
+        glm::vec3 color(0.20f, 0.38f + grassColor(grassRng), 0.10f);
+        addShape(PrimitiveType::PRIMITIVE_GRASS, model, color);
+
+        grassPlaced++;
+    }
 
     // Ground
     glm::mat4 ground = glm::translate(glm::mat4(1.f), glm::vec3(0.f, -0.1f, 0.f));
@@ -753,10 +964,13 @@ void Realtime::loadTreeDemo() {
 
     for (const RenderShapeData &shape : m_renderData.shapes) {
 
+        if (!shape.treeInstance) {
+            continue;
+        }
+
         if (shape.primitive.type == PrimitiveType::PRIMITIVE_CYLINDER) {
             m_branchModels.push_back(shape.ctm);
             m_branchMaterial = shape.primitive.material;
-
         } else if (shape.primitive.type == PrimitiveType::PRIMITIVE_SPHERE) {
             m_leafModels.push_back(shape.ctm);
             m_leafMaterial = shape.primitive.material;
@@ -846,8 +1060,34 @@ void Realtime::updateSun() {
 
     // light travels opposide the directoin toward the sun
     SceneLightData &sun = m_renderData.lights[0];
-    sun.dir = glm::vec4(-m_sunDirection, 0.f);
-    sun.color = glm::vec4(m_sunColor * m_sunIntensity, 1.f);
+
+    // moonlight params
+    glm::vec3 moonColor(0.55f, 0.65f, 1.f);
+    float moonIntensity = 0.22f;
+
+    float moonVisibility = glm::smoothstep(0.02f, 0.35f, -elevation);
+
+    if (elevation >= 0.f) {
+        // sunlight
+        sun.dir = glm::vec4(-m_sunDirection, 0.f);
+        sun.color = glm::vec4(m_sunColor * m_sunIntensity, 1.f);
+    } else {
+        // moonlight
+        sun.dir = glm::vec4(m_sunDirection, 0.f);
+        sun.color = glm::vec4(moonColor * moonIntensity * moonVisibility, 1.f);
+    }
+
+
+
+    // window lights
+    float nightFactor = 1.f - m_sunIntensity;
+    glm::vec3 warmLight(1.f, 0.58f, 0.19f);
+    for (SceneLightData &light : m_renderData.lights) {
+        if (light.id == 1 || light.id == 2) {
+            light.color = glm::vec4(warmLight * nightFactor * 1.6f, 1.f);
+        }
+    }
+
 
     glm::vec3 nightSky(0.025f, 0.035f, 0.09f);
     glm::vec3 sunsetSky(0.95f, 0.48f, 0.25f);
@@ -858,7 +1098,7 @@ void Realtime::updateSun() {
     m_skyColor = glm::mix(nightSky, daySky, daylight);
     m_skyColor = glm::mix(m_skyColor, sunsetSky, twilight);
 
-    m_renderData.globalData.ka = 0.08f + 0.32f * daylight;
+    m_renderData.globalData.ka = 0.12f + 0.28f * daylight;
 }
 
 GLuint Realtime::createCloudTexture() {
@@ -1075,10 +1315,6 @@ void Realtime::renderShadowMaps() {
 
     // unbind the FBO
     glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
-
-    // reset settings
-    glCullFace(GL_BACK);
-    glViewport(0, 0, size().width() * m_devicePixelRatio, size().height() * m_devicePixelRatio);
 }
 
 void Realtime::renderGeometries(const GLuint shader) {
@@ -1182,6 +1418,115 @@ void Realtime::setShadowUniforms(const GLuint shader) const {
 
     // deactivate texture
     glActiveTexture(GL_TEXTURE0);
+}
+
+//---------------Filters------------------
+
+void Realtime::makeSceneFBO() {
+    // generate and bind texture for color attachment
+    glGenTextures(1, &m_scene_fbo_color_texture);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_color_texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, m_fbo_width, m_fbo_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // generate and bind texture for depth attachment
+    glGenTextures(1, &m_scene_fbo_depth_texture);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_depth_texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, m_fbo_width, m_fbo_height, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    // generate and bind an FBO
+    glGenFramebuffers(1, &m_scene_fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_scene_fbo);
+
+    // add color texture as color attachment to FBO
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_scene_fbo_color_texture, 0);
+    // add depth texture as depth attachment to FBO
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, m_scene_fbo_depth_texture, 0);
+
+    // check framebuffer completeness
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        qWarning("Scene FBO is incomplete");
+    }
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Realtime::initFullScreenQuad() {
+    const std::vector fullscreen_quad_data =
+    {   // POSITIONS           // TEXTURE COORDINATES
+        -1.0f,  1.0f, 0.0f,     0.0f, 1.0f,
+        -1.0f, -1.0f, 0.0f,     0.0f, 0.0f,
+         1.0f, -1.0f, 0.0f,     1.0f, 0.0f,
+         1.0f,  1.0f, 0.0f,     1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f,     0.0f, 1.0f,
+         1.0f, -1.0f, 0.0f,     1.0f, 0.0f,
+    };
+
+    // generate and bind vbo for fullscreen quad
+    glGenBuffers(1, &m_fullscreen_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, m_fullscreen_vbo);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(float) * fullscreen_quad_data.size()), fullscreen_quad_data.data(), GL_STATIC_DRAW);
+
+    // generate and bind vao for fullscreen quad
+    glGenVertexArrays(1, &m_fullscreen_vao);
+    glBindVertexArray(m_fullscreen_vao);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), nullptr);
+    glEnableVertexAttribArray(1);
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(GLfloat), reinterpret_cast<void *>(3 * sizeof(GLfloat)));
+
+    // unbind the fullscreen quad's VBO and VAO
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+}
+
+void Realtime::renderFullScreenQuad() {
+    // bind to widget's default FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+
+    // set view port
+    glViewport(0, 0, m_screen_width, m_screen_height);
+
+    // clear screen color and depth before painting
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    // activate texture shader
+    glUseProgram(m_post_processing_shader);
+
+    // bind and pass color texture to shader
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_color_texture);
+    glUniform1i(glGetUniformLocation(m_post_processing_shader, "colorTexture"), 0);
+
+    // bind and pass depth texture to shader
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_scene_fbo_depth_texture);
+    glUniform1i(glGetUniformLocation(m_post_processing_shader, "depthTexture"), 1);
+
+    // pass render filter to shader
+    glUniform1i(glGetUniformLocation(m_post_processing_shader, "renderFilter"), static_cast<int>(settings.renderFilter));
+
+    // pass near and fear plane
+    glUniform1f(glGetUniformLocation(m_post_processing_shader, "nearPlane"), settings.nearPlane);
+    glUniform1f(glGetUniformLocation(m_post_processing_shader, "farPlane"), settings.farPlane);
+
+    // bind fullscreen data and draw texture on it
+    glBindVertexArray(m_fullscreen_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    // unbind fullscreen data
+    glBindVertexArray(0);
+    // deactivate texture shader
+    glUseProgram(0);
+
+    // unbind the FBO
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 // Camera matrices

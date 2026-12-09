@@ -8,6 +8,8 @@
 struct RenderShapeData {
     ScenePrimitive primitive;
     glm::mat4 ctm; // the cumulative transformation matrix
+
+    bool treeInstance = false;
 };
 
 // Struct which contains all the data needed to render a scene

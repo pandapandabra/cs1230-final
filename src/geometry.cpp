@@ -171,6 +171,39 @@ void makeCap(std::vector<float> &data, int p1, int p2, int side) {
     }
 }
 
+void makeGableRoof(std::vector<float> &data) {
+
+    // front triangle
+    glm::vec3 a(-0.5f, -0.5f, 0.5f);
+    glm::vec3 b( 0.5f, -0.5f, 0.5f);
+    glm::vec3 c( 0.0f,  0.5f, 0.5f);
+
+    // back triangle
+    glm::vec3 d(-0.5f, -0.5f, -0.5f);
+    glm::vec3 e( 0.5f, -0.5f, -0.5f);
+    glm::vec3 f( 0.0f,  0.5f, -0.5f);
+
+    auto triangle = [&](glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 normal) {
+        addTriangle(data, makeVertex(p1, normal, 0.f, 0.f), makeVertex(p2, normal, 1.f, 0.f), makeVertex(p3, normal, 0.5f, 1.f));
+    };
+
+    auto quad = [&](glm::vec3 p1, glm::vec3 p2, glm::vec3 p3, glm::vec3 p4, glm::vec3 normal) {
+        addQuad(data, makeVertex(p1, normal, 0.f, 0.f), makeVertex(p2, normal, 1.f, 0.f), makeVertex(p3, normal, 1.f, 1.f), makeVertex(p4, normal, 0.f, 1.f));
+    };
+
+    // front and back
+    triangle(a, b, c, glm::vec3(0.f, 0.f, 1.f));
+    triangle(d, e, f, glm::vec3(0.f, 0.f, -1.f));
+
+    // sloped roof surfaces
+    quad(a, c, f, d, glm::vec3(-2.f, 1.f, 0.f));
+    quad(b, c, f, e, glm::vec3( 2.f, 1.f, 0.f));
+
+    // bottom
+    quad(a, b, e, d, glm::vec3(0.f, -1.f, 0.f));
+}
+
+
 //-----------FLOATING ISLAND-------------------
 constexpr int islandSegments=48;
 constexpr float islandPi=3.14159265f;
@@ -258,6 +291,29 @@ void makeIslandRock(std::vector<float>&data) {
         emit(a,b,tip,{u0,0.75f},{u1,0.75f}, {(u0+u1)*0.5f,1.f});
     }
 }
+
+void makeGrassTuft(std::vector<float> &data) {
+    const int bladeCount = 5;
+    for (int i = 0; i < bladeCount; i++) {
+
+        float angle = i * 2.399963f;
+        glm::vec3 direction(std::cos(angle), 0.f, std::sin(angle));
+        glm::vec3 right(-direction.z, 0.f, direction.x);
+        glm::vec3 base = direction * 0.08f;
+        float width = 0.10f;
+        float height = 0.55f + 0.08f * i;
+        glm::vec3 a = base - right * width * 0.5f;
+        glm::vec3 b = base + right * width * 0.5f;
+        glm::vec3 tip = base + direction * 0.23f + glm::vec3(0.f, height, 0.f);
+        glm::vec3 normal = glm::normalize(glm::cross(b - a, tip - a));
+
+        // front face
+        addTriangle(data, makeVertex(a, normal, 0.f, 0.f), makeVertex(b, normal, 1.f, 0.f), makeVertex(tip, normal, 0.5f, 1.f));
+
+        // back face
+        addTriangle(data, makeVertex(a, -normal, 0.f, 0.f), makeVertex(tip, -normal, 0.5f, 1.f), makeVertex(b, -normal, 1.f, 0.f));
+    }
+}
 } // namespace
 
 
@@ -295,6 +351,14 @@ std::vector<float> makeGeometry(PrimitiveType type, int param1, int param2) {
 
     case PrimitiveType::PRIMITIVE_ISLAND_ROCK:
         makeIslandRock(data);
+        break;
+
+    case PrimitiveType::PRIMITIVE_GABLE_ROOF:
+        makeGableRoof(data);
+        break;
+
+    case PrimitiveType::PRIMITIVE_GRASS:
+        makeGrassTuft(data);
         break;
 
     default:
