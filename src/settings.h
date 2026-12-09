@@ -3,6 +3,20 @@
 
 #include <string>
 
+enum class RenderFilter {
+    Default = 0,
+    Test,
+    ColorInvert,
+    LinearDepth,
+    Toon,
+    RGBPosterization,
+    HSVPosterization,
+    LuminancePosterization,
+    Grayscale,
+    BlackWhite,
+    GrayscalePosterization,
+};
+
 struct Settings {
     std::string sceneFilePath;
     int shapeParameter1 = 1;
@@ -18,6 +32,9 @@ struct Settings {
 
     // shadow
     bool enableShadows = true;
+
+    // filter
+    RenderFilter renderFilter = RenderFilter::Default;
 };
 
 

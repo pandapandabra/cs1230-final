@@ -211,6 +211,23 @@ float getShadowCube(int index) {
     return shadow;
 }
 
+//--------------Style Rendering Filter---------------
+// declare render filter
+uniform int renderFilter;
+
+const int FILTER_TOON = 4;
+
+float toonDiffuse(float NL) {
+    if (NL > 0.8) return 1.0;
+    if (NL > 0.5) return 0.7;
+    if (NL > 0.2) return 0.4;
+    return 0.15;
+}
+
+float toonSpecular(float intensity) {
+    return step(0.5, intensity);
+}
+
 void main() {
     vec3 N= getSurfaceNormal();
     vec3 V=normalize(uCameraPos-vWorldPos);
@@ -268,13 +285,21 @@ void main() {
             }
         }
 
-        float diffuse = max(dot(N, L), 0.0);
+        float NL = clamp(dot(N, L), 0.0, 1.0);
+
+        float diffuse = NL;
         float specular = 0.0;
 
         if (diffuse > 0.0) {
             vec3 R = reflect(-L, N);
             float specAngle = max(dot(R, V), 0.0);
             specular = pow(specAngle, max(uShininess, 0.00001));
+        }
+
+        // apply style rendering filter
+        if (renderFilter == FILTER_TOON) {
+            diffuse = toonDiffuse(NL);
+            specular = toonSpecular(specular);
         }
 
         vec3 contribution=uKd*diffuseColor*diffuse+uKs*uSpecular*specular;
@@ -288,12 +313,10 @@ void main() {
                 if (uLights[i].type == 0) {
                     shadow = getShadowCube(i);
                 } else {
-                    float NL = clamp(dot(L, N), 0.0, 1.0);
                     shadow = getShadow2D(i, NL);
                 }
             }
         }
-
 
         color += (1 - shadow) * lightVal;
     }
