@@ -211,7 +211,7 @@ float getShadowCube(int index) {
 // declare render filter
 uniform int renderFilter;
 
-const int FILTER_TOON = 3;
+const int FILTER_TOON = 4;
 
 float toonDiffuse(float NL) {
     if (NL > 0.8) return 1.0;

@@ -4,12 +4,14 @@
 #include <string>
 
 enum class RenderFilter {
-    Color = 0,
+    Default = 0,
+    Test,
     ColorInvert,
     LinearDepth,
     Toon,
-    Halftone,
-    Posterization,
+    RGBPosterization,
+    HSVPosterization,
+    LuminancePosterization,
 };
 
 struct Settings {
@@ -29,7 +31,7 @@ struct Settings {
     bool enableShadows = true;
 
     // filter
-    RenderFilter renderFilter = RenderFilter::Color;
+    RenderFilter renderFilter = RenderFilter::Default;
 };
 
 
