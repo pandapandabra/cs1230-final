@@ -182,4 +182,28 @@ private:
     int m_shadow_layer_count = 0;
     GLuint m_shadow_texture_array;
     std::vector<ShadowData> m_shadow_data;
+
+    /* -----------Custom FBO------------- */
+    void makeSceneFBO();
+    void renderScene();
+
+    // Screen and FBO size
+    int m_fbo_width;
+    int m_fbo_height;
+    int m_screen_width;
+    int m_screen_height;
+    // custom scene fbo for off-screen rendering
+    GLuint m_scene_fbo;
+    GLuint m_scene_fbo_color_texture;
+    GLuint m_scene_fbo_depth_texture; // supporting depth buffer
+
+    /* -----------Post-Processing------------- */
+    void initFullScreenQuad();
+    void renderFullScreenQuad();
+
+    // post-processing shader
+    GLuint m_post_processing_shader;
+    // fullscreen vbo and vao to paint fullscreen
+    GLuint m_fullscreen_vbo;
+    GLuint m_fullscreen_vao;
 };

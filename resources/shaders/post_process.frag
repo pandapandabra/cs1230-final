@@ -11,7 +11,7 @@ uniform sampler2D colorTexture;
 uniform sampler2D depthTexture;
 
 // declare render mode
-uniform int renderMode;
+uniform int renderFilter;
 
 // declare near and far plane uniform
 uniform float nearPlane;
@@ -26,7 +26,7 @@ float linearizeDepth(float depth) {
 }
 
 void main() {
-    switch (renderMode) {
+    switch (renderFilter) {
         // Color
         case 0: {
             fragColor = texture(colorTexture, uv);
@@ -38,14 +38,8 @@ void main() {
             fragColor = 1.0 - fragColor;
             break;
         }
-        // Depth
-        case 2: {
-            float depth = texture(depthTexture, uv).r;
-            fragColor = vec4(vec3(depth), 1.0);
-            break;
-        }
         // DepthLinear
-        case 3: {
+        case 2: {
             float depth = texture(depthTexture, uv).r;
 
             // get linear depth
