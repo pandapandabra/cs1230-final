@@ -269,6 +269,9 @@ void Realtime::renderScene() {
         return glGetUniformLocation(m_shader, name.c_str());
     };
 
+    // pass render filter to shader for style rendering
+    glUniform1i(loc("renderFilter"), static_cast<int>(settings.renderFilter));
+
     // camera and lighting uniforms
     glUniformMatrix4fv(loc("uView"), 1, GL_FALSE, glm::value_ptr(m_view));
     glUniformMatrix4fv(loc("uProjection"), 1, GL_FALSE, glm::value_ptr(m_projection));
@@ -1269,7 +1272,7 @@ void Realtime::renderFullScreenQuad() {
     glBindTexture(GL_TEXTURE_2D, m_scene_fbo_depth_texture);
     glUniform1i(glGetUniformLocation(m_post_processing_shader, "depthTexture"), 1);
 
-    // pass render mode to shader
+    // pass render filter to shader
     glUniform1i(glGetUniformLocation(m_post_processing_shader, "renderFilter"), static_cast<int>(settings.renderFilter));
 
     // pass near and fear plane

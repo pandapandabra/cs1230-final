@@ -49,5 +49,10 @@ void main() {
             fragColor = vec4(vec3(linearDepth), 1.0);
             break;
         }
+        // Toon
+        case 3: {
+            fragColor = texture(colorTexture, uv);
+            break;
+        }
     }
 }

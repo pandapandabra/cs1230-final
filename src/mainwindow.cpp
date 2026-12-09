@@ -174,6 +174,7 @@ void MainWindow::initialize() {
     renderFilterBox->addItem(QStringLiteral("Color"), static_cast<int>(RenderFilter::Color));
     renderFilterBox->addItem(QStringLiteral("Color Invert"), static_cast<int>(RenderFilter::ColorInvert));
     renderFilterBox->addItem(QStringLiteral("Linear Depth"), static_cast<int>(RenderFilter::LinearDepth));
+    renderFilterBox->addItem(QStringLiteral("Toon Shading"), static_cast<int>(RenderFilter::Toon));
 
     vLayout->addWidget(uploadFile);
     vLayout->addWidget(saveImage);
