@@ -27,17 +27,18 @@ public:
     float windSpeed() const { return m_wind.strength; }
     float windAngle() const { return m_wind.angleDeg; }
     void setTexture(GLuint texture) { m_texture = texture; }
+    glm::vec3 poleBase() const {return m_poleBase;}
 
 
 private:
     void setMaterial(GLuint shader, const glm::vec3 &diffuse, const glm::vec3 &specular, float shiny);
-    Cloth m_cloth{m_poleBase + glm::vec3(m_poleRadius + 0.01f, 7.8f, 0.f),
-                  4.5f, 3.f, 30, 45};
     glm::vec3 m_treeWind = glm::vec3(0.f);
 
-    const glm::vec3 m_poleBase = glm::vec3(0.f);
+    const glm::vec3 m_poleBase = glm::vec3(3.f, 0.f, 0.f);
     const float m_poleRadius = 0.08f;
     const float m_poleHeight = 8.f;
+    Cloth m_cloth{m_poleBase + glm::vec3(m_poleRadius + 0.01f, 7.8f, 0.f),
+                  4.5f, 3.f, 30, 45};
     GLuint m_texture = 0;
 
     Environment m_env;

@@ -1651,6 +1651,13 @@ void Realtime::keyPressEvent(QKeyEvent *event) {
         case Qt::Key_Left:  m_flag.adjustWind(0.f, -15.f); return;
         case Qt::Key_Right: m_flag.adjustWind(0.f, 15.f);  return;
         case Qt::Key_R: if (!event->isAutoRepeat()) m_flag.reset(); return;
+        case Qt::Key_P:
+            if (!event->isAutoRepeat()) {
+                m_camPath = !m_camPath;
+                m_pathSeg = 0;
+                m_pathU = 0.f;
+            }
+            return;
         default: break;
     }
 
@@ -1718,6 +1725,7 @@ void Realtime::keyPressEvent(QKeyEvent *event) {
         }
         return;
     }
+
     m_keyMap[Qt::Key(event->key())] = true;
 }
 
@@ -1757,6 +1765,52 @@ void Realtime::focusOutEvent(QFocusEvent *event) {
     QOpenGLWidget::focusOutEvent(event);
 }
 
+glm::vec3 Realtime::interpolate(const glm::vec3 &x, const glm::vec3 &y, float u) const {
+    return x+u * (y - x);
+}
+
+glm::vec3 Realtime::tangentPoint(int i) const {
+    glm::vec3 R = interpolate(m_pathPoints[i - 1], m_pathPoints[i], 2.f);
+    return interpolate(R, m_pathPoints[i + 1], 0.5f);
+}
+
+glm::vec3 Realtime::bezierPoint(int i, float u) const {
+    int n = static_cast<int>(m_pathPoints.size()) -1 ;
+    const glm::vec3 &K0 = m_pathPoints[i];
+    const glm::vec3 &K1 = m_pathPoints[(i + 1) % n];
+
+    glm::vec3 C1 = (i == 0) ? K0 : interpolate(K0, tangentPoint(i), 1.f / 3.f);
+    glm::vec3 C2 = (i + 1 == n) ? K1 : interpolate(K1, tangentPoint(i + 1),-1.f / 3.f);
+
+    glm::vec3 a = interpolate(K0, C1, u);
+    glm::vec3 b = interpolate(C1, C2, u);
+    glm::vec3 c = interpolate(C2, K1, u);
+    glm::vec3 d = interpolate(a, b, u);
+    glm::vec3 e = interpolate(b, c, u);
+    return interpolate(d, e, u);
+}
+
+void Realtime::updateCameraPath(float deltaTime) {
+    int segments = static_cast<int>(m_pathPoints.size()) - 1;
+
+    m_pathU += deltaTime / m_segTime;
+    if (m_pathU >= 1.f) {
+        if (m_pathSeg + 1 < segments) {
+            m_pathU -= 1.f;
+            m_pathSeg++;
+        } else{
+            m_pathU = 1.f;
+            m_camPath= false;
+        }
+    }
+    glm::vec3 pos = bezierPoint(m_pathSeg, m_pathU);
+    glm::vec3 target = m_flag.poleBase() + glm::vec3(0.f, 5.f, 0.f);
+
+    m_cameraData.pos = glm::vec4(pos, 1.f);
+    m_cameraData.look = glm::vec4(glm::normalize(target - pos), 0.f);
+    m_cameraData.up = glm::vec4(0.f, 1.f, 0.f, 0.f);
+    updateViewMatrix();
+}
 
 void Realtime::timerEvent(QTimerEvent *event) {
     if (event->timerId() != m_timer || !m_sceneLoaded) return;
@@ -1786,6 +1840,7 @@ void Realtime::timerEvent(QTimerEvent *event) {
     if (m_keyMap[Qt::Key_D]) movement += right;
     if (m_keyMap[Qt::Key_Space]) movement += glm::vec3(0.f, 1.f, 0.f);
     if (m_keyMap[Qt::Key_Control]) movement -= glm::vec3(0.f, 1.f, 0.f);
+    if (m_camPath) updateCameraPath(deltaTime);
 
     if (glm::length(movement) > 0.f) {
         movement = glm::normalize(movement) * 5.f * deltaTime;
