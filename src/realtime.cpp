@@ -1028,8 +1028,23 @@ void Realtime::updateSun() {
 
     // light travels opposide the directoin toward the sun
     SceneLightData &sun = m_renderData.lights[0];
-    sun.dir = glm::vec4(-m_sunDirection, 0.f);
-    sun.color = glm::vec4(m_sunColor * m_sunIntensity, 1.f);
+
+    // moonlight params
+    glm::vec3 moonColor(0.55f, 0.65f, 1.f);
+    float moonIntensity = 0.22f;
+
+    float moonVisibility = glm::smoothstep(0.02f, 0.35f, -elevation);
+
+    if (elevation >= 0.f) {
+        // sunlight
+        sun.dir = glm::vec4(-m_sunDirection, 0.f);
+        sun.color = glm::vec4(m_sunColor * m_sunIntensity, 1.f);
+    } else {
+        // moonlight
+        sun.dir = glm::vec4(m_sunDirection, 0.f);
+        sun.color = glm::vec4(moonColor * moonIntensity * moonVisibility, 1.f);
+    }
+
 
 
     // window lights
@@ -1051,7 +1066,7 @@ void Realtime::updateSun() {
     m_skyColor = glm::mix(nightSky, daySky, daylight);
     m_skyColor = glm::mix(m_skyColor, sunsetSky, twilight);
 
-    m_renderData.globalData.ka = 0.08f + 0.32f * daylight;
+    m_renderData.globalData.ka = 0.12f + 0.28f * daylight;
 }
 
 GLuint Realtime::createCloudTexture() {
