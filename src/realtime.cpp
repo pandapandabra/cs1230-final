@@ -968,6 +968,7 @@ void Realtime::loadTreeDemo() {
 
     // more light
     loadStreetLampModel();
+    loadSpotLightModel();
 
     for (const RenderShapeData &shape : m_renderData.shapes) {
 
@@ -1139,6 +1140,125 @@ void Realtime::loadStreetLampModel() {
     m_renderData.lights.push_back(lampLight);
 }
 
+void Realtime::loadSpotLightModel() {
+    // ---------------- Spotlight Position ----------------
+    glm::mat4 poleModel = m_flag.poleMatrix();
+
+    // Get the world-space center of the flagpole
+    glm::vec3 poleCenter = glm::vec3(poleModel * glm::vec4(0.f, 0.f, 0.f, 1.f));
+
+    // Get the world-space top of the flagpole
+    glm::vec3 poleTop = glm::vec3(poleModel * glm::vec4(0.f, 0.5f, 0.f, 1.f));
+
+    // Approximate the center of the flag
+    glm::vec3 targetPosition = poleTop + glm::vec3(0.5f, -0.4f, 0.f);
+
+    // Place the spotlight on the ground
+    glm::vec3 spotPosition(
+        poleCenter.x + 3.f,
+        0.25f,
+        poleCenter.z + 3.f
+    );
+    glm::vec3 direction = glm::normalize(targetPosition - spotPosition);
+
+    // ---------------- Materials ----------------
+
+    glm::vec3 metalColor(0.12f, 0.12f, 0.14f);
+    glm::vec3 lightColor(1.f, 1.f, 1.f);
+
+    auto addSpotPart = [&](PrimitiveType type,
+                           const glm::mat4 &model,
+                           glm::vec3 color,
+                           glm::vec3 emissive = glm::vec3(0.f)) {
+        RenderShapeData shape{};
+        shape.primitive.type = type;
+        shape.primitive.material.clear();
+        shape.primitive.material.cAmbient = glm::vec4(color, 1.f);
+        shape.primitive.material.cDiffuse = glm::vec4(color, 1.f);
+        shape.primitive.material.cSpecular = glm::vec4(0.3f, 0.3f, 0.3f, 1.f);
+        shape.primitive.material.shininess = 32.f;
+        shape.primitive.material.cEmissive = glm::vec4(emissive, 1.f);
+        shape.ctm = model;
+        shape.treeInstance = false;
+
+        m_renderData.shapes.push_back(shape);
+    };
+
+    // ---------------- Base ----------------
+
+    glm::mat4 baseModel = glm::translate(
+        glm::mat4(1.f),
+        glm::vec3(spotPosition.x, 0.06f, spotPosition.z)
+    );
+
+    baseModel = glm::scale(baseModel, glm::vec3(0.45f, 0.12f, 0.45f));
+
+    addSpotPart(
+        PrimitiveType::PRIMITIVE_CYLINDER,
+        baseModel,
+        metalColor
+    );
+
+    // ---------------- Orientation ----------------
+
+    // Rotate the cylinder's local Y axis toward the flag
+    glm::vec3 up(0.f, 1.f, 0.f);
+    glm::vec3 axis = glm::cross(up, direction);
+    float angle = std::acos(glm::clamp(glm::dot(up, direction), -1.f, 1.f));
+    glm::mat4 rotation(1.f);
+    if (glm::length(axis) > 0.0001f) {
+        rotation = glm::rotate(
+            rotation, angle, glm::normalize(axis)
+        );
+    }
+
+    // ---------------- Spotlight Body ----------------
+
+    glm::mat4 bodyModel = glm::translate(glm::mat4(1.f), spotPosition);
+    bodyModel = bodyModel * rotation;
+    bodyModel = glm::scale(bodyModel, glm::vec3(0.28f, 0.4f, 0.28f));
+
+    addSpotPart(
+        PrimitiveType::PRIMITIVE_CYLINDER,
+        bodyModel,
+        metalColor
+    );
+
+    // ---------------- Emissive Lens ----------------
+
+    glm::vec3 lensPosition = spotPosition + direction * 0.205f;
+    glm::mat4 lensModel = glm::translate(glm::mat4(1.f), lensPosition);
+    lensModel = lensModel * rotation;
+    lensModel = glm::scale(lensModel, glm::vec3(0.26f, 0.02f, 0.26f));
+
+    addSpotPart(
+        PrimitiveType::PRIMITIVE_CYLINDER,
+        lensModel,
+        lightColor,
+        lightColor * 0.8f
+    );
+
+    // ---------------- Spotlight Source ----------------
+
+    SceneLightData spotLight{};
+    spotLight.id = static_cast<int>(m_renderData.lights.size());
+    spotLight.type = LightType::LIGHT_SPOT;
+    // Place the light slightly outside the lens
+    spotLight.pos = glm::vec4(
+        lensPosition + direction * 0.025f,
+        1.f
+    );
+    spotLight.dir = glm::vec4(direction, 0.f);
+    spotLight.color = glm::vec4(
+        lightColor * 2.0f, 1.f
+    );
+    spotLight.function = glm::vec3(1.f, 0.01f, 0.002f);
+    spotLight.angle = glm::radians(25.f);
+    spotLight.penumbra = glm::radians(10.f);
+
+    m_renderData.lights.push_back(spotLight);
+}
+
 void Realtime::sceneChanged() {
     m_renderData = {};
     m_sceneLoaded = false;
@@ -1227,7 +1347,7 @@ void Realtime::updateSun() {
     float nightFactor = 1.f - m_sunIntensity;
     glm::vec3 warmLight(1.f, 0.58f, 0.19f);
     for (SceneLightData &light : m_renderData.lights) {
-        if (light.id == 1 || light.id == 2 || light.id == 3) {
+        if (light.id != 0) {
             light.color = glm::vec4(warmLight * nightFactor * 1.6f, 1.f);
         }
     }

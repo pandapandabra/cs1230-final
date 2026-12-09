@@ -230,4 +230,5 @@ private:
     GLuint m_fullscreen_vao;
 
     void loadStreetLampModel();
+    void loadSpotLightModel();
 };
