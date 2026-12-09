@@ -172,7 +172,7 @@ void MainWindow::initialize() {
     // Filter
     renderFilterBox = new QComboBox();
     renderFilterBox->addItem(QStringLiteral("Default"), static_cast<int>(RenderFilter::Default));
-    renderFilterBox->addItem(QStringLiteral("Test"), static_cast<int>(RenderFilter::Test));
+    // renderFilterBox->addItem(QStringLiteral("Test"), static_cast<int>(RenderFilter::Test));
     renderFilterBox->addItem(QStringLiteral("Color Invert"), static_cast<int>(RenderFilter::ColorInvert));
     renderFilterBox->addItem(QStringLiteral("Linear Depth"), static_cast<int>(RenderFilter::LinearDepth));
     renderFilterBox->addItem(QStringLiteral("Toon Shading"), static_cast<int>(RenderFilter::Toon));

@@ -31,13 +31,13 @@ const float levels = 10.0;
 
 // source: https://agatedragon.blog/2026/01/02/creating-a-posterisation-shader/
 float posterize(float x) {
-    float currentLevels = max(levels, 1.0);
-	return floor(x * currentLevels) / max(currentLevels, 1.0f);
+    float n = max(levels - 1.0, 1.0);
+	return round(x * n) / n;
 }
 
 vec3 posterizeRGB(vec3 color) {
-    float currentLevels = max(levels, 1.0);
-    return floor(color * currentLevels) / currentLevels;
+    float n = max(levels - 1.0, 1.0);
+    return round(color * n) / n;
 }
 
 vec3 posterizeHSV(vec3 color) {
@@ -50,6 +50,16 @@ vec3 posterizeHSV(vec3 color) {
     color *= posterizedLightness / max(lightness, 0.0001);
 
     return clamp(color, 0.0, 1.0);
+}
+
+vec3 posterizeLuminance(vec3 color) {
+    float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+
+    float quantized = posterize(luminance);
+
+    color *= quantized / max(luminance, 0.0001);
+
+    return clamp( color, 0.0, 1.0);
 }
 
 void main() {
@@ -98,7 +108,12 @@ void main() {
             break;
         }
         // Luminance Posterization
-
+        case 7: {
+            vec4 pixel = texture(colorTexture, uv);
+            fragColor.rgb = posterizeLuminance(pixel.rgb);
+            fragColor.a = pixel.a;
+            break;
+        }
         default: {
             fragColor = texture(colorTexture, uv);
             break;
