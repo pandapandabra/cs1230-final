@@ -27,14 +27,18 @@ float linearizeDepth(float depth) {
             z * (farPlane - nearPlane));
 }
 
+float getGray(vec3 color) {
+    return dot(color, vec3(0.2126, 0.7152, 0.0722));
+}
+
 vec3 grayscale(vec3 color) {
-    float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float gray = getGray(color);
 
     return vec3(gray);
 }
 
 vec3 blackAndWhite(vec3 color) {
-    float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float gray = getGray(color);
 
     return vec3(round(gray));
 }
@@ -45,10 +49,6 @@ const float levels = 10.0;
 float posterize(float x) {
     float n = max(levels - 1.0, 1.0);
 	return round(x * n) / n;
-}
-
-float getLuminance(vec3 color) {
-    return dot(color, vec3(0.2126, 0.7152, 0.0722));
 }
 
 vec3 posterizeRGB(vec3 color) {
@@ -69,7 +69,7 @@ vec3 posterizeHSV(vec3 color) {
 }
 
 vec3 posterizeLuminance(vec3 color) {
-    float luminance = getLuminance(color);
+    float luminance = getGray(color);
 
     float quantized = posterize(luminance);
 
@@ -79,7 +79,7 @@ vec3 posterizeLuminance(vec3 color) {
 }
 
 vec3 posterizeGrayscale(vec3 color) {
-    float gray = getLuminance(color);
+    float gray = getGray(color);
     float n = max(levels - 1.0, 1.0);
 
     return vec3(round(gray * n) / n);
