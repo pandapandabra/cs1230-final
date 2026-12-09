@@ -43,6 +43,7 @@ uniform bool uUseMudMap;
 
 vec3 getSurfaceNormal() {
     vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
     if (!uUseNormalMap) return N;
 
     vec2 uv = vUV * uUVRepeat;
