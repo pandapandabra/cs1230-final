@@ -56,6 +56,7 @@ private:
         GLuint vbo = 0;
         GLuint instanceVbo = 0;
         GLsizei vertexCount = 0;
+        bool transparent = false;
     };
 
     // Mesh cache: primitive type and tessellation parameters

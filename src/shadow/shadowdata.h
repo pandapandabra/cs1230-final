@@ -4,8 +4,8 @@
 #include "glm/glm.hpp"
 #include "utils/scenedata.h"
 
-constexpr int SHADOW_WIDTH = 1024;
-constexpr int SHADOW_HEIGHT = 1024;
+constexpr int SHADOW_WIDTH = 1024*4;
+constexpr int SHADOW_HEIGHT = 1024*4;
 
 struct ShadowData {
     bool isPointLight = false;

@@ -22,7 +22,8 @@ enum class PrimitiveType {
     PRIMITIVE_ISLAND_TOP,
     PRIMITIVE_ISLAND_ROCK,
     PRIMITIVE_GABLE_ROOF,
-    PRIMITIVE_GRASS
+    PRIMITIVE_GRASS,
+    PRIMITIVE_GLASS,
 };
 
 // Enum of the types of transformations that can be applied

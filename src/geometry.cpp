@@ -361,6 +361,10 @@ std::vector<float> makeGeometry(PrimitiveType type, int param1, int param2) {
         makeGrassTuft(data);
         break;
 
+    case PrimitiveType::PRIMITIVE_GLASS:
+        makeCube(data, param1);
+        break;
+
     default:
         break;
     }
